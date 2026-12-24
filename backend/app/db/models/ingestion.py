@@ -67,6 +67,16 @@ class Dataset(Base):
         nullable=True,
         index=True,
     )
+    parent_dataset_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("datasets.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    dataset_kind: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="raw", index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     target_schema: Mapped[str | None] = mapped_column(String(63), nullable=True)
     target_table_name: Mapped[str] = mapped_column(
         String(63), nullable=False, unique=True, index=True
@@ -90,6 +100,17 @@ class Dataset(Base):
 
     data_source: Mapped[DataSource | None] = relationship(
         "DataSource", back_populates="datasets"
+    )
+    parent_dataset: Mapped["Dataset | None"] = relationship(
+        "Dataset",
+        remote_side=[id],
+        back_populates="processed_versions",
+        foreign_keys=[parent_dataset_id],
+    )
+    processed_versions: Mapped[list["Dataset"]] = relationship(
+        "Dataset",
+        back_populates="parent_dataset",
+        foreign_keys=[parent_dataset_id],
     )
     import_jobs: Mapped[list["ImportJob"]] = relationship(
         "ImportJob",

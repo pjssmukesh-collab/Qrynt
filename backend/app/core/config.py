@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.2.0"
+    APP_VERSION: str = "0.3.0"
     DEBUG: bool = True
 
     # API settings
@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     # Data ingestion configuration
     MAX_UPLOAD_SIZE_MB: int = 25
     INGESTION_SCHEMA: str = "ingested"
+    PROCESSED_SCHEMA: str = "processed"
     PREVIEW_MAX_ROWS: int = 100
     IMPORT_CHUNK_SIZE: int = 1000
     DB_CONNECT_TIMEOUT_SECONDS: int = 10

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
 import { DatasetsPanel } from "../components/DatasetsPanel";
+import { EtlStudioPanel } from "../components/EtlStudioPanel";
 import { FileUploadPanel } from "../components/FileUploadPanel";
 import { ImportJobsPanel } from "../components/ImportJobsPanel";
 import { env } from "../config/env";
 import { fetchHealthStatus } from "../services/healthService";
+import type { EtlExecuteResponse } from "../types/etl";
 import type { HealthResponse } from "../types/health";
 import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
-type ActiveTab = "upload" | "databases" | "datasets" | "jobs";
+type ActiveTab = "upload" | "databases" | "etl" | "datasets" | "jobs";
 
 export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
@@ -44,6 +46,10 @@ export function HomePage() {
     setRefreshToken((prev) => prev + 1);
   };
 
+  const handleEtlComplete = (_result: EtlExecuteResponse) => {
+    setRefreshToken((prev) => prev + 1);
+  };
+
   const isHealthy = health?.status === "ok";
   const isDbConnected = health?.database.status === "connected";
 
@@ -52,11 +58,11 @@ export function HomePage() {
       <header className="hero">
         <div className="hero-top">
           <div>
-            <span className="badge">v0.2.0 &middot; Database &amp; Data Ingestion</span>
+            <span className="badge">v0.3.0 &middot; Data Processing &amp; ETL</span>
             <h1>DataMind AI</h1>
             <p className="subtitle">
-              Import CSV, Excel, and external database tables into PostgreSQL
-              for future analysis and AI-powered querying.
+              Import CSV, Excel, and external databases, then clean, validate,
+              and store processed datasets in PostgreSQL.
             </p>
           </div>
 
@@ -130,6 +136,15 @@ export function HomePage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "etl"}
+          className={`tab-btn ${activeTab === "etl" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("etl")}
+        >
+          Clean &amp; Transform (ETL)
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "datasets"}
           className={`tab-btn ${activeTab === "datasets" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("datasets")}
@@ -153,6 +168,12 @@ export function HomePage() {
         )}
         {activeTab === "databases" && (
           <DatabaseConnectionPanel onImportComplete={handleImportComplete} />
+        )}
+        {activeTab === "etl" && (
+          <EtlStudioPanel
+            refreshToken={refreshToken}
+            onProcessComplete={handleEtlComplete}
+          />
         )}
         {activeTab === "datasets" && (
           <DatasetsPanel refreshToken={refreshToken} />

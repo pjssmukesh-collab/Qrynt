@@ -26,6 +26,9 @@ export interface Dataset {
   sheet_name: string | null;
   source_table_name: string | null;
   data_source_id: string | null;
+  parent_dataset_id: string | null;
+  dataset_kind: "raw" | "processed";
+  version: number;
   target_schema: string | null;
   target_table_name: string;
   row_count: number;

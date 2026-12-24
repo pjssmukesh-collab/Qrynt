@@ -129,7 +129,18 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
                       )}
                     </td>
                     <td>
-                      <span className="pill pill-info">{ds.source_type}</span>
+                      <span className="pill pill-info">{ds.source_type}</span>{" "}
+                      <span
+                        className={`pill ${
+                          ds.dataset_kind === "processed"
+                            ? "pill-ok"
+                            : "pill-warn"
+                        }`}
+                      >
+                        {ds.dataset_kind === "processed"
+                          ? `processed v${ds.version}`
+                          : "raw"}
+                      </span>
                     </td>
                     <td>
                       <code>

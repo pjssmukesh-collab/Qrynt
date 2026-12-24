@@ -1,8 +1,15 @@
 # DataMind AI
 
-**v0.2.0 – Database & Data Ingestion** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+**v0.3.0 – Data Processing & ETL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
-## What's New in v0.2.0
+## What's New in v0.3.0
+
+- **Data Quality Profiling**: Inspect missing values, duplicate rows, whitespace issues, and inferred semantic column types using Pandas.
+- **Cleaning & Transformation**: Standardize column names, trim whitespace, handle missing values (`drop_rows`, `fill_constant`, `fill_mean`, `fill_median`, `fill_mode`), remove duplicate records, and cast column types with configurable invalid-data handling.
+- **Non-Destructive Before/After Preview**: Preview quality metrics and sample rows before saving.
+- **Separate Processed Storage & Lineage**: Processed datasets are stored separately in PostgreSQL under the `processed` schema (`PROCESSED_SCHEMA`), linked to their original dataset via `parent_dataset_id` and tracked in `etl_jobs`.
+
+## What's Included from v0.2.0
 
 - **CSV & Excel Ingestion**: Upload `.csv`, `.xlsx`, and `.xls` files (with Excel sheet inspection), validated and parsed via Pandas, and stored in PostgreSQL under the `ingested` schema (configurable via `INGESTION_SCHEMA`).
 - **External Database Connections**: Save and test connections to PostgreSQL, MySQL, and SQLite databases (passwords encrypted at rest with Fernet), browse available tables, and import selected tables into PostgreSQL.

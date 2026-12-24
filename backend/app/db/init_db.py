@@ -34,6 +34,7 @@ def init_db(bind_engine: Engine | None = None) -> None:
 
     if target_engine.dialect.name == "postgresql":
         ensure_ingestion_schema(target_engine, settings.INGESTION_SCHEMA)
+        ensure_ingestion_schema(target_engine, settings.PROCESSED_SCHEMA)
 
     Base.metadata.create_all(bind=target_engine)
     logger.info("Database schema and metadata tables verified")

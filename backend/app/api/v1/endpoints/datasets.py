@@ -44,7 +44,7 @@ async def inspect_excel_sheets(
         return ExcelSheetsResponse(filename=filename, sheets=sheets)
     except FileTooLargeError as exc:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=str(exc),
         ) from exc
     except IngestionValidationError as exc:
@@ -85,7 +85,7 @@ async def upload_dataset(
         )
     except FileTooLargeError as exc:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=str(exc),
         ) from exc
     except IngestionValidationError as exc:

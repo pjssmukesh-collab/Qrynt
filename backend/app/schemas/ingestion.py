@@ -32,6 +32,9 @@ class DatasetResponse(BaseModel):
     sheet_name: str | None = None
     source_table_name: str | None = None
     data_source_id: str | None = None
+    parent_dataset_id: str | None = None
+    dataset_kind: Literal["raw", "processed"] = "raw"
+    version: int = 1
     target_schema: str | None = None
     target_table_name: str
     row_count: int

@@ -118,7 +118,7 @@ def _parse_excel(
                     f"Sheet '{selected_sheet}' was not found. Available sheets: {', '.join(available_sheets)}."
                 )
 
-            df = workbook.parse(sheet_name=selected_sheet)
+            df = pd.read_excel(workbook, sheet_name=selected_sheet)
             return df, selected_sheet
     except IngestionValidationError:
         raise
