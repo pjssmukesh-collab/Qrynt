@@ -7,12 +7,14 @@ from app.db.models.schema_metadata import (
     SchemaRelationship,
     SchemaTable,
 )
+from app.db.models.text2sql import QueryHistory
 
 __all__ = [
     "DataSource",
     "Dataset",
     "EtlJob",
     "ImportJob",
+    "QueryHistory",
     "SchemaColumn",
     "SchemaRelationship",
     "SchemaTable",

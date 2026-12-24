@@ -1,8 +1,15 @@
 # DataMind AI
 
-**v0.4.0 – Database Schema Intelligence** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+**v0.5.0 – AI-Powered Text-to-SQL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
-## What's New in v0.4.0
+## What's New in v0.5.0
+
+- **Gemini Text-to-SQL**: Translates natural-language questions into SQL using your discovered schemas, column metadata, and table relationships (`GEMINI_API_KEY` configured in `backend/.env`, never exposed to the frontend).
+- **Review Before Execution**: Displays the generated SQL and explanation for user inspection/editing prior to running.
+- **Strict Read-Only SQL Validation & Execution**: Allows only single `SELECT` (or `WITH ... SELECT`) queries, blocks DML/DDL/comments/multi-statements, enforces row caps, and runs inside read-only PostgreSQL transactions.
+- **Query History & React UI**: Ask questions, validate/execute SQL, view structured result tables, and reload recent queries in the **Ask AI (Text-to-SQL)** tab.
+
+## What's Included from v0.4.0
 
 - **Schema Discovery & Metadata Extraction**: Automatically analyzes imported and processed tables to extract table names, SQL & semantic column types, row counts, unique value counts, null counts/percentages, primary key candidates, foreign keys, and sample records.
 - **Cross-Table Relationship Detection**: Automatically detects relationships between tables (`many_to_one`, `one_to_one`) using explicit foreign keys, naming conventions, and referential value overlap with confidence scores.

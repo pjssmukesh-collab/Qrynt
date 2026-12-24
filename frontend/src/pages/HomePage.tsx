@@ -5,6 +5,7 @@ import { EtlStudioPanel } from "../components/EtlStudioPanel";
 import { FileUploadPanel } from "../components/FileUploadPanel";
 import { ImportJobsPanel } from "../components/ImportJobsPanel";
 import { SchemaExplorerPanel } from "../components/SchemaExplorerPanel";
+import { TextToSqlPanel } from "../components/TextToSqlPanel";
 import { env } from "../config/env";
 import { fetchHealthStatus } from "../services/healthService";
 import type { EtlExecuteResponse } from "../types/etl";
@@ -12,7 +13,14 @@ import type { HealthResponse } from "../types/health";
 import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
-type ActiveTab = "upload" | "databases" | "etl" | "schema" | "datasets" | "jobs";
+type ActiveTab =
+  | "upload"
+  | "databases"
+  | "etl"
+  | "schema"
+  | "text2sql"
+  | "datasets"
+  | "jobs";
 
 export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
@@ -59,11 +67,11 @@ export function HomePage() {
       <header className="hero">
         <div className="hero-top">
           <div>
-            <span className="badge">v0.4.0 &middot; Database Schema Intelligence</span>
+            <span className="badge">v0.5.0 &middot; AI-Powered Text-to-SQL</span>
             <h1>DataMind AI</h1>
             <p className="subtitle">
-              Import datasets, clean and transform data, and automatically
-              analyze schemas, keys, and table relationships in PostgreSQL.
+              Import datasets, clean and analyze schemas, and ask natural-language
+              questions translated into safe read-only SQL via Gemini.
             </p>
           </div>
 
@@ -155,6 +163,15 @@ export function HomePage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "text2sql"}
+          className={`tab-btn ${activeTab === "text2sql" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("text2sql")}
+        >
+          Ask AI (Text-to-SQL)
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "datasets"}
           className={`tab-btn ${activeTab === "datasets" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("datasets")}
@@ -187,6 +204,9 @@ export function HomePage() {
         )}
         {activeTab === "schema" && (
           <SchemaExplorerPanel refreshToken={refreshToken} />
+        )}
+        {activeTab === "text2sql" && (
+          <TextToSqlPanel refreshToken={refreshToken} />
         )}
         {activeTab === "datasets" && (
           <DatasetsPanel refreshToken={refreshToken} />

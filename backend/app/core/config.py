@@ -3,6 +3,7 @@ from typing import List
 
 from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
@@ -18,7 +19,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.4.0"
+    APP_VERSION: str = "0.5.0"
     DEBUG: bool = True
 
     # API settings
@@ -53,10 +54,14 @@ class Settings(BaseSettings):
         """Return explicit DATABASE_URL or construct PostgreSQL SQLAlchemy URL."""
         if self.DATABASE_URL:
             return self.DATABASE_URL
-        return (
-            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-        )
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
     # Data ingestion configuration
     MAX_UPLOAD_SIZE_MB: int = 25
@@ -72,6 +77,13 @@ class Settings(BaseSettings):
     def max_upload_size_bytes(self) -> int:
         """Return maximum allowed upload size in bytes."""
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+    # Gemini AI / Text-to-SQL configuration
+    GOOGLE_CLOUD_PROJECT_ID: str = "gen-lang-client-0772300586"
+    GEMINI_API_KEY: str | None = None
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    TEXT2SQL_MAX_ROWS: int = 200
+    TEXT2SQL_TIMEOUT_SECONDS: int = 15
 
 
 @lru_cache

@@ -515,3 +515,33 @@ code {
   cursor: pointer;
   background: rgba(99, 102, 241, 0.16);
 }
+
+
+.question-input,
+.sql-editor {
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.92rem;
+  resize: vertical;
+  width: 100%;
+}
+
+.question-input {
+  font-family: inherit;
+}
+
+.sql-editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.question-input:focus,
+.sql-editor:focus {
+  outline: 2px solid rgba(99, 102, 241, 0.5);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
