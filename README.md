@@ -4,7 +4,7 @@
 
 - **Gemini Text-to-SQL**: Translates natural-language questions into SQL using your discovered schemas, column metadata, and table relationships (`GEMINI_API_KEY` configured in `backend/.env`, never exposed to the frontend).
 - **Review Before Execution**: Displays the generated SQL and explanation for user inspection/editing prior to running.
-- **Strict Read-Only SQL Validation & Execution**: Allows only single `SELECT` (or `WITH ... SELECT`) queries, git commit -m "Merge remote changes" DML/DDL/comments/multi-statements, enforces row caps, and runs inside read-only PostgreSQL transactions.
+- **Strict Read-Only SQL Validation & Execution**: Allows only single `SELECT` (or `WITH ... SELECT`) queries, blocks DML/DDL/comments/multi-statements, enforces row caps, and runs inside read-only PostgreSQL transactions.
 - **Query History & React UI**: Ask questions, validate/execute SQL, view structured result tables, and reload recent queries in the **Ask AI (Text-to-SQL)** tab.
 
 **Data Processing & ETL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
