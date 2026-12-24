@@ -1,8 +1,14 @@
 # DataMind AI
 
-**v0.3.0 – Data Processing & ETL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+**v0.4.0 – Database Schema Intelligence** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
-## What's New in v0.3.0
+## What's New in v0.4.0
+
+- **Schema Discovery & Metadata Extraction**: Automatically analyzes imported and processed tables to extract table names, SQL & semantic column types, row counts, unique value counts, null counts/percentages, primary key candidates, foreign keys, and sample records.
+- **Cross-Table Relationship Detection**: Automatically detects relationships between tables (`many_to_one`, `one_to_one`) using explicit foreign keys, naming conventions, and referential value overlap with confidence scores.
+- **Persistent Schema Catalog & Review**: Stores all discovered metadata in PostgreSQL (`schema_tables`, `schema_columns`, `schema_relationships`) and lets users review/confirm/reject relationships and edit descriptions in the **Schema Explorer** tab.
+
+## What's Included from v0.3.0
 
 - **Data Quality Profiling**: Inspect missing values, duplicate rows, whitespace issues, and inferred semantic column types using Pandas.
 - **Cleaning & Transformation**: Standardize column names, trim whitespace, handle missing values (`drop_rows`, `fill_constant`, `fill_mean`, `fill_median`, `fill_mode`), remove duplicate records, and cast column types with configurable invalid-data handling.

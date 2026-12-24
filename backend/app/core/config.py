@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.3.0"
+    APP_VERSION: str = "0.4.0"
     DEBUG: bool = True
 
     # API settings

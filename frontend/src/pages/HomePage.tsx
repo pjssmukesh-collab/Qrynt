@@ -4,6 +4,7 @@ import { DatasetsPanel } from "../components/DatasetsPanel";
 import { EtlStudioPanel } from "../components/EtlStudioPanel";
 import { FileUploadPanel } from "../components/FileUploadPanel";
 import { ImportJobsPanel } from "../components/ImportJobsPanel";
+import { SchemaExplorerPanel } from "../components/SchemaExplorerPanel";
 import { env } from "../config/env";
 import { fetchHealthStatus } from "../services/healthService";
 import type { EtlExecuteResponse } from "../types/etl";
@@ -11,7 +12,7 @@ import type { HealthResponse } from "../types/health";
 import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
-type ActiveTab = "upload" | "databases" | "etl" | "datasets" | "jobs";
+type ActiveTab = "upload" | "databases" | "etl" | "schema" | "datasets" | "jobs";
 
 export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
@@ -58,11 +59,11 @@ export function HomePage() {
       <header className="hero">
         <div className="hero-top">
           <div>
-            <span className="badge">v0.3.0 &middot; Data Processing &amp; ETL</span>
+            <span className="badge">v0.4.0 &middot; Database Schema Intelligence</span>
             <h1>DataMind AI</h1>
             <p className="subtitle">
-              Import CSV, Excel, and external databases, then clean, validate,
-              and store processed datasets in PostgreSQL.
+              Import datasets, clean and transform data, and automatically
+              analyze schemas, keys, and table relationships in PostgreSQL.
             </p>
           </div>
 
@@ -145,6 +146,15 @@ export function HomePage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "schema"}
+          className={`tab-btn ${activeTab === "schema" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("schema")}
+        >
+          Schema Explorer
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "datasets"}
           className={`tab-btn ${activeTab === "datasets" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("datasets")}
@@ -174,6 +184,9 @@ export function HomePage() {
             refreshToken={refreshToken}
             onProcessComplete={handleEtlComplete}
           />
+        )}
+        {activeTab === "schema" && (
+          <SchemaExplorerPanel refreshToken={refreshToken} />
         )}
         {activeTab === "datasets" && (
           <DatasetsPanel refreshToken={refreshToken} />
