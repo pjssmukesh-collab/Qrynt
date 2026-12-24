@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.db.init_db import try_init_db
 from app.db.session import engine
 
 settings = get_settings()
@@ -24,6 +25,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         settings.APP_VERSION,
         settings.APP_ENV,
     )
+    try_init_db(engine)
     yield
     logger.info("Shutting down %s; disposing database engine", settings.APP_NAME)
     engine.dispose()

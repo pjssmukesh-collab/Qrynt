@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.1.0"
+    APP_VERSION: str = "0.2.0"
     DEBUG: bool = True
 
     # API settings
@@ -57,6 +57,20 @@ class Settings(BaseSettings):
             f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
             f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         )
+
+    # Data ingestion configuration
+    MAX_UPLOAD_SIZE_MB: int = 25
+    INGESTION_SCHEMA: str = "ingested"
+    PREVIEW_MAX_ROWS: int = 100
+    IMPORT_CHUNK_SIZE: int = 1000
+    DB_CONNECT_TIMEOUT_SECONDS: int = 10
+    CREDENTIAL_ENCRYPTION_KEY: str | None = None
+
+    @computed_field
+    @property
+    def max_upload_size_bytes(self) -> int:
+        """Return maximum allowed upload size in bytes."""
+        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
 
 @lru_cache

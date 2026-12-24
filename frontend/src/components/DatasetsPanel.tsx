@@ -1,0 +1,257 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  deleteDataset,
+  fetchDatasetPreview,
+  fetchDatasets,
+} from "../services/ingestionService";
+import type { Dataset, DatasetPreview } from "../types/ingestion";
+
+interface DatasetsPanelProps {
+  refreshToken: number;
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleString();
+}
+
+export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
+  const [preview, setPreview] = useState<DatasetPreview | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+
+  const loadDatasets = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchDatasets();
+      setDatasets(res.items);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load imported datasets.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDatasets();
+  }, [loadDatasets, refreshToken]);
+
+  const handlePreview = async (dataset: Dataset) => {
+    setSelectedDataset(dataset);
+    setPreview(null);
+    setLoadingPreview(true);
+    setError(null);
+    try {
+      const res = await fetchDatasetPreview(dataset.id, 25, 0);
+      setPreview(res);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load dataset preview.",
+      );
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const handleDelete = async (dataset: Dataset) => {
+    try {
+      await deleteDataset(dataset.id);
+      if (selectedDataset?.id === dataset.id) {
+        setSelectedDataset(null);
+        setPreview(null);
+      }
+      await loadDatasets();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete dataset.",
+      );
+    }
+  };
+
+  return (
+    <div className="panel-stack">
+      <section className="card" aria-labelledby="datasets-heading">
+        <div className="card-header">
+          <h2 id="datasets-heading">Imported Datasets</h2>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void loadDatasets()}
+            disabled={loading}
+          >
+            {loading ? "Loading..." : "Refresh"}
+          </button>
+        </div>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {loading && datasets.length === 0 ? (
+          <p className="status-text">Loading datasets...</p>
+        ) : datasets.length === 0 ? (
+          <p className="status-text">
+            No datasets imported yet. Upload a CSV/Excel file or import a table
+            from a database connection.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Source</th>
+                  <th>PostgreSQL Table</th>
+                  <th>Rows / Cols</th>
+                  <th>Status</th>
+                  <th>Imported At</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datasets.map((ds) => (
+                  <tr key={ds.id}>
+                    <td>
+                      <strong>{ds.name}</strong>
+                      {ds.original_filename && (
+                        <div className="meta">{ds.original_filename}</div>
+                      )}
+                      {ds.sheet_name && (
+                        <div className="meta">Sheet: {ds.sheet_name}</div>
+                      )}
+                    </td>
+                    <td>
+                      <span className="pill pill-info">{ds.source_type}</span>
+                    </td>
+                    <td>
+                      <code>
+                        {ds.target_schema
+                          ? `${ds.target_schema}.${ds.target_table_name}`
+                          : ds.target_table_name}
+                      </code>
+                    </td>
+                    <td>
+                      {ds.row_count.toLocaleString()} / {ds.column_count}
+                    </td>
+                    <td>
+                      <span
+                        className={`pill ${
+                          ds.status === "completed"
+                            ? "pill-ok"
+                            : ds.status === "failed"
+                              ? "pill-error"
+                              : "pill-warn"
+                        }`}
+                      >
+                        {ds.status}
+                      </span>
+                    </td>
+                    <td className="meta">{formatDate(ds.created_at)}</td>
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => void handlePreview(ds)}
+                          disabled={ds.status !== "completed"}
+                        >
+                          Preview
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => void handleDelete(ds)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selectedDataset && (
+        <section className="card" aria-labelledby="dataset-preview-heading">
+          <div className="card-header">
+            <h2 id="dataset-preview-heading">
+              Preview: {selectedDataset.name}
+            </h2>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSelectedDataset(null);
+                setPreview(null);
+              }}
+            >
+              Close
+            </button>
+          </div>
+
+          {selectedDataset.columns_metadata.length > 0 && (
+            <div className="schema-chips">
+              {selectedDataset.columns_metadata.map((col) => (
+                <span key={col.name} className="schema-chip">
+                  <strong>{col.name}</strong>
+                  <span>{col.sql_type}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {loadingPreview ? (
+            <p className="status-text">Loading sample rows...</p>
+          ) : preview ? (
+            <>
+              <p className="meta">
+                Showing {preview.rows.length} of{" "}
+                {preview.total_rows.toLocaleString()} stored rows.
+              </p>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {preview.columns.map((col) => (
+                        <th key={col}>{col}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.map((row, idx) => (
+                      <tr key={idx}>
+                        {preview.columns.map((col) => {
+                          const value = row[col];
+                          return (
+                            <td key={col}>
+                              {value === null || value === undefined ? (
+                                <span className="null-val">null</span>
+                              ) : (
+                                String(value)
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+        </section>
+      )}
+    </div>
+  );
+}

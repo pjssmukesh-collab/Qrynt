@@ -1,33 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
+import { DatasetsPanel } from "../components/DatasetsPanel";
+import { FileUploadPanel } from "../components/FileUploadPanel";
+import { ImportJobsPanel } from "../components/ImportJobsPanel";
 import { env } from "../config/env";
 import { fetchHealthStatus } from "../services/healthService";
 import type { HealthResponse } from "../types/health";
+import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
-
-const PLANNED_MODULES = [
-  {
-    name: "Data Ingestion",
-    description: "Connectors and upload pipelines for structured and semi-structured sources.",
-  },
-  {
-    name: "ETL Pipelines",
-    description: "Modular transformation, validation, and scheduling workflows.",
-  },
-  {
-    name: "Text-to-SQL",
-    description: "Natural language query translation over PostgreSQL schemas.",
-  },
-  {
-    name: "AI Agents & Analytics",
-    description: "Autonomous reasoning, insight generation, and interactive dashboards.",
-  },
-];
+type ActiveTab = "upload" | "databases" | "datasets" | "jobs";
 
 export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("upload");
+  const [refreshToken, setRefreshToken] = useState(0);
 
   const checkHealth = useCallback(async () => {
     setState("loading");
@@ -51,93 +40,127 @@ export function HomePage() {
     void checkHealth();
   }, [checkHealth]);
 
+  const handleImportComplete = (_result: UploadImportResponse) => {
+    setRefreshToken((prev) => prev + 1);
+  };
+
   const isHealthy = health?.status === "ok";
   const isDbConnected = health?.database.status === "connected";
 
   return (
     <main className="container">
       <header className="hero">
-        <span className="badge">Foundation Phase</span>
-        <h1>DataMind AI</h1>
-        <p className="subtitle">
-          Modular data intelligence platform built with React, TypeScript, Vite,
-          FastAPI, SQLAlchemy, and PostgreSQL.
-        </p>
-      </header>
-
-      <section className="card" aria-labelledby="system-status-heading">
-        <div className="card-header">
-          <h2 id="system-status-heading">System Status</h2>
-          <button
-            type="button"
-            className="refresh-btn"
-            onClick={() => void checkHealth()}
-            disabled={state === "loading"}
-          >
-            {state === "loading" ? "Checking..." : "Refresh"}
-          </button>
-        </div>
-
-        <p className="endpoint-hint">
-          API Endpoint: <code>{env.apiBaseUrl}/health</code>
-        </p>
-
-        {state === "loading" && (
-          <p className="status-text">Checking backend and database connectivity...</p>
-        )}
-
-        {state === "error" && (
-          <div className="status-box status-error">
-            <strong>Backend Unreachable</strong>
-            <p>{errorMessage}</p>
-            <p className="hint">
-              Ensure the FastAPI server is running on{" "}
-              <code>{env.apiBaseUrl}</code>.
+        <div className="hero-top">
+          <div>
+            <span className="badge">v0.2.0 &middot; Database &amp; Data Ingestion</span>
+            <h1>DataMind AI</h1>
+            <p className="subtitle">
+              Import CSV, Excel, and external database tables into PostgreSQL
+              for future analysis and AI-powered querying.
             </p>
           </div>
-        )}
 
-        {state === "ready" && health && (
-          <div className="status-grid">
-            <div
-              className={`status-box ${isHealthy ? "status-ok" : "status-warn"}`}
+          <div className="health-strip" aria-live="polite">
+            <span
+              className={`pill ${
+                state === "loading"
+                  ? "pill-warn"
+                  : isHealthy
+                    ? "pill-ok"
+                    : "pill-error"
+              }`}
+              title={`API: ${env.apiBaseUrl}/health`}
             >
-              <span className="status-label">Backend API</span>
-              <strong>{isHealthy ? "Healthy" : "Degraded"}</strong>
-              <span className="meta">
-                {health.app_name} v{health.version} ({health.environment})
-              </span>
-            </div>
+              API: {state === "loading" ? "Checking" : isHealthy ? "Healthy" : "Down"}
+            </span>
+            <span
+              className={`pill ${
+                state === "loading"
+                  ? "pill-warn"
+                  : isDbConnected
+                    ? "pill-ok"
+                    : "pill-error"
+              }`}
+            >
+              PostgreSQL:{" "}
+              {state === "loading"
+                ? "Checking"
+                : isDbConnected
+                  ? "Connected"
+                  : "Disconnected"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void checkHealth()}
+              disabled={state === "loading"}
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
 
-            <div
-              className={`status-box ${isDbConnected ? "status-ok" : "status-error"}`}
-            >
-              <span className="status-label">PostgreSQL ({health.database.dialect})</span>
-              <strong>
-                {isDbConnected ? "Connected" : "Disconnected"}
-              </strong>
-              <span className="meta">
-                {health.database.detail ?? "SQLAlchemy connection verified"}
-              </span>
-            </div>
+        {state === "error" && errorMessage && (
+          <div className="alert alert-error">
+            <strong>Backend unreachable:</strong> {errorMessage} (check{" "}
+            <code>{env.apiBaseUrl}</code>)
           </div>
         )}
-      </section>
+      </header>
 
-      <section className="card" aria-labelledby="roadmap-heading">
-        <h2 id="roadmap-heading">Architecture Foundation</h2>
-        <p className="subtitle-sm">
-          The following modules are planned for upcoming phases:
-        </p>
-        <div className="modules-grid">
-          {PLANNED_MODULES.map((mod) => (
-            <div key={mod.name} className="module-item">
-              <h3>{mod.name}</h3>
-              <p>{mod.description}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <nav className="tabs" role="tablist" aria-label="Data ingestion workspace">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "upload"}
+          className={`tab-btn ${activeTab === "upload" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("upload")}
+        >
+          Upload Files
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "databases"}
+          className={`tab-btn ${activeTab === "databases" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("databases")}
+        >
+          Database Connections
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "datasets"}
+          className={`tab-btn ${activeTab === "datasets" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("datasets")}
+        >
+          Datasets
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "jobs"}
+          className={`tab-btn ${activeTab === "jobs" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("jobs")}
+        >
+          Import Status
+        </button>
+      </nav>
+
+      <div className="tab-content">
+        {activeTab === "upload" && (
+          <FileUploadPanel onImportComplete={handleImportComplete} />
+        )}
+        {activeTab === "databases" && (
+          <DatabaseConnectionPanel onImportComplete={handleImportComplete} />
+        )}
+        {activeTab === "datasets" && (
+          <DatasetsPanel refreshToken={refreshToken} />
+        )}
+        {activeTab === "jobs" && (
+          <ImportJobsPanel refreshToken={refreshToken} />
+        )}
+      </div>
     </main>
   );
 }

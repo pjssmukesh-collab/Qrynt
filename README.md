@@ -1,6 +1,32 @@
 # DataMind AI
 
-Initial project foundation for **DataMind AI**, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+**v0.2.0 – Database & Data Ingestion** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+
+## What's New in v0.2.0
+
+- **CSV & Excel Ingestion**: Upload `.csv`, `.xlsx`, and `.xls` files (with Excel sheet inspection), validated and parsed via Pandas, and stored in PostgreSQL under the `ingested` schema (configurable via `INGESTION_SCHEMA`).
+- **External Database Connections**: Save and test connections to PostgreSQL, MySQL, and SQLite databases (passwords encrypted at rest with Fernet), browse available tables, and import selected tables into PostgreSQL.
+- **Metadata & Import Tracking**: `data_sources`, `datasets`, and `import_jobs` tables track saved connections, imported dataset schemas, row counts, and import run statuses.
+- **React Ingestion UI**: Tabbed interface for uploading files, managing database connections, previewing imported datasets, and checking import job history.
+
+## API Endpoints (v1)
+
+- `GET /api/v1/health` – Service & PostgreSQL health check
+- `POST /api/v1/datasets/excel-sheets` – Inspect Excel workbook sheets
+- `POST /api/v1/datasets/upload` – Upload CSV or Excel file
+- `GET /api/v1/datasets` – List imported datasets
+- `GET /api/v1/datasets/{id}` – Dataset metadata and column schema
+- `GET /api/v1/datasets/{id}/preview` – Preview imported rows
+- `DELETE /api/v1/datasets/{id}` – Delete dataset and drop its ingested table
+- `POST /api/v1/data-sources/test` – Test database connection without saving
+- `POST /api/v1/data-sources` – Save database connection
+- `GET /api/v1/data-sources` – List saved connections
+- `POST /api/v1/data-sources/{id}/test` – Test saved connection
+- `GET /api/v1/data-sources/{id}/tables` – Browse tables in remote database
+- `POST /api/v1/data-sources/{id}/import` – Import table into PostgreSQL
+- `DELETE /api/v1/data-sources/{id}` – Delete saved connection
+- `GET /api/v1/import-jobs` – List import job statuses
+- `GET /api/v1/import-jobs/{id}` – Get single import job status
 
 ## Project Structure
 
