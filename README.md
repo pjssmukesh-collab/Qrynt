@@ -1,28 +1,19 @@
-# DataMind AI
+# Qrynt
 
-**v0.5.0 – AI-Powered Text-to-SQL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
-
-## What's New in v0.5.0
+**AI-Powered Text-to-SQL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
 - **Gemini Text-to-SQL**: Translates natural-language questions into SQL using your discovered schemas, column metadata, and table relationships (`GEMINI_API_KEY` configured in `backend/.env`, never exposed to the frontend).
 - **Review Before Execution**: Displays the generated SQL and explanation for user inspection/editing prior to running.
-- **Strict Read-Only SQL Validation & Execution**: Allows only single `SELECT` (or `WITH ... SELECT`) queries, blocks DML/DDL/comments/multi-statements, enforces row caps, and runs inside read-only PostgreSQL transactions.
+- **Strict Read-Only SQL Validation & Execution**: Allows only single `SELECT` (or `WITH ... SELECT`) queries, git commit -m "Merge remote changes" DML/DDL/comments/multi-statements, enforces row caps, and runs inside read-only PostgreSQL transactions.
 - **Query History & React UI**: Ask questions, validate/execute SQL, view structured result tables, and reload recent queries in the **Ask AI (Text-to-SQL)** tab.
 
-## What's Included from v0.4.0
+**Data Processing & ETL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
-- **Schema Discovery & Metadata Extraction**: Automatically analyzes imported and processed tables to extract table names, SQL & semantic column types, row counts, unique value counts, null counts/percentages, primary key candidates, foreign keys, and sample records.
-- **Cross-Table Relationship Detection**: Automatically detects relationships between tables (`many_to_one`, `one_to_one`) using explicit foreign keys, naming conventions, and referential value overlap with confidence scores.
-- **Persistent Schema Catalog & Review**: Stores all discovered metadata in PostgreSQL (`schema_tables`, `schema_columns`, `schema_relationships`) and lets users review/confirm/reject relationships and edit descriptions in the **Schema Explorer** tab.
-
-## What's Included from v0.3.0
 
 - **Data Quality Profiling**: Inspect missing values, duplicate rows, whitespace issues, and inferred semantic column types using Pandas.
 - **Cleaning & Transformation**: Standardize column names, trim whitespace, handle missing values (`drop_rows`, `fill_constant`, `fill_mean`, `fill_median`, `fill_mode`), remove duplicate records, and cast column types with configurable invalid-data handling.
 - **Non-Destructive Before/After Preview**: Preview quality metrics and sample rows before saving.
 - **Separate Processed Storage & Lineage**: Processed datasets are stored separately in PostgreSQL under the `processed` schema (`PROCESSED_SCHEMA`), linked to their original dataset via `parent_dataset_id` and tracked in `etl_jobs`.
-
-## What's Included from v0.2.0
 
 - **CSV & Excel Ingestion**: Upload `.csv`, `.xlsx`, and `.xls` files (with Excel sheet inspection), validated and parsed via Pandas, and stored in PostgreSQL under the `ingested` schema (configurable via `INGESTION_SCHEMA`).
 - **External Database Connections**: Save and test connections to PostgreSQL, MySQL, and SQLite databases (passwords encrypted at rest with Fernet), browse available tables, and import selected tables into PostgreSQL.
