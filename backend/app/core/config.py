@@ -1,0 +1,65 @@
+from functools import lru_cache
+from typing import List
+
+from pydantic import computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and .env file."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # Application metadata
+    APP_NAME: str = "DataMind AI"
+    APP_ENV: str = "development"
+    APP_VERSION: str = "0.1.0"
+    DEBUG: bool = True
+
+    # API settings
+    API_V1_PREFIX: str = "/api/v1"
+    BACKEND_HOST: str = "0.0.0.0"
+    BACKEND_PORT: int = 8000
+
+    # CORS (comma-separated origins)
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @computed_field
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """Parse comma-separated CORS_ORIGINS into a list."""
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+    # PostgreSQL database configuration
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_DB: str = "datamind_ai"
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = "postgres"
+    DATABASE_URL: str | None = None
+
+    @computed_field
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """Return explicit DATABASE_URL or construct PostgreSQL SQLAlchemy URL."""
+        if self.DATABASE_URL:
+            return self.DATABASE_URL
+        return (
+            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

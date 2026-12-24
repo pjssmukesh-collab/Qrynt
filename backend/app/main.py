@@ -1,0 +1,67 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.core.config import get_settings
+from app.core.logging import setup_logging
+from app.db.session import engine
+
+settings = get_settings()
+setup_logging(debug=settings.DEBUG)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manage application startup and shutdown lifecycle."""
+    logger.info(
+        "Starting %s v%s (%s)",
+        settings.APP_NAME,
+        settings.APP_VERSION,
+        settings.APP_ENV,
+    )
+    yield
+    logger.info("Shutting down %s; disposing database engine", settings.APP_NAME)
+    engine.dispose()
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    application = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        description="DataMind AI REST API",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    @application.get("/", tags=["Root"])
+    def root() -> dict[str, str]:
+        """Basic root endpoint with API metadata."""
+        return {
+            "app": settings.APP_NAME,
+            "version": settings.APP_VERSION,
+            "docs": "/docs",
+            "health": f"{settings.API_V1_PREFIX}/health",
+        }
+
+    return application
+
+
+app = create_app()
