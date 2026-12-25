@@ -36,7 +36,7 @@ def test_client():
             db.close()
 
     def override_get_settings() -> Settings:
-        return Settings(MAX_UPLOAD_SIZE_MB=1, APP_ENV="test")
+        return Settings(MAX_UPLOAD_SIZE_MB=1, APP_ENV="test", AUTH_REQUIRED=False)
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_get_settings

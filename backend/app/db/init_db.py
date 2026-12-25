@@ -27,6 +27,28 @@ def ensure_ingestion_schema(bind_engine: Engine, schema_name: str) -> str | None
     return schema_name
 
 
+def _ensure_ownership_columns(bind_engine: Engine) -> None:
+    """Idempotently add owner_id columns to existing tables during upgrades."""
+    if bind_engine.dialect.name != "postgresql":
+        return
+
+    tables = ("data_sources", "datasets", "query_history", "agent_sessions")
+    with bind_engine.begin() as conn:
+        for table_name in tables:
+            conn.execute(
+                text(
+                    f'ALTER TABLE "{table_name}" '
+                    'ADD COLUMN IF NOT EXISTS owner_id VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL'
+                )
+            )
+            conn.execute(
+                text(
+                    f'CREATE INDEX IF NOT EXISTS "ix_{table_name}_owner_id" '
+                    f'ON "{table_name}" (owner_id)'
+                )
+            )
+
+
 def init_db(bind_engine: Engine | None = None) -> None:
     """Initialize database metadata tables and ingestion schema."""
     target_engine = bind_engine or default_engine
@@ -37,6 +59,7 @@ def init_db(bind_engine: Engine | None = None) -> None:
         ensure_ingestion_schema(target_engine, settings.PROCESSED_SCHEMA)
 
     Base.metadata.create_all(bind=target_engine)
+    _ensure_ownership_columns(target_engine)
     logger.info("Database schema and metadata tables verified")
 
 

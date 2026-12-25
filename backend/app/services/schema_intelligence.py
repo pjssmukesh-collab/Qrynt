@@ -13,6 +13,7 @@ from app.db.models.schema_metadata import (
     SchemaRelationship,
     SchemaTable,
 )
+from app.db.models.user import User
 from app.schemas.schema_metadata import (
     SchemaAnalyzeRequest,
     SchemaOverviewResponse,
@@ -22,6 +23,7 @@ from app.schemas.schema_metadata import (
     SchemaTableResponse,
     SchemaTableUpdateRequest,
 )
+from app.services.auth_service import assert_owner_or_admin, scoped_owner_id
 from app.services.etl_engine import _infer_column_type
 from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
 from app.services.table_storage import _to_json_safe_value
@@ -431,12 +433,17 @@ def _detect_relationships(
 
 
 def analyze_schemas(
-    db: Session, request: SchemaAnalyzeRequest | None = None
+    db: Session,
+    request: SchemaAnalyzeRequest | None = None,
+    current_user: User | None = None,
 ) -> SchemaOverviewResponse:
     """Analyze completed datasets, store schema metadata, and detect relationships."""
+    owner_filter = scoped_owner_id(current_user)
     stmt = select(Dataset).where(Dataset.status == "completed").order_by(
         Dataset.created_at.asc()
     )
+    if owner_filter is not None:
+        stmt = stmt.where(Dataset.owner_id == owner_filter)
     if request and request.dataset_ids:
         stmt = stmt.where(Dataset.id.in_(request.dataset_ids))
 
@@ -450,19 +457,20 @@ def analyze_schemas(
         analyzed_tables.append(schema_table)
         dataset_map[ds.id] = ds
 
-    # Always detect relationships across all analyzed tables in catalog
-    all_tables = list(
-        db.scalars(
-            select(SchemaTable).options(selectinload(SchemaTable.columns))
-        ).all()
-    )
-    all_datasets = {
-        ds.id: ds for ds in db.scalars(select(Dataset)).all()
-    }
+    # Detect relationships only within the user's own tables (or all tables for admin)
+    tables_stmt = select(SchemaTable).options(selectinload(SchemaTable.columns))
+    ds_all_stmt = select(Dataset)
+    if owner_filter is not None:
+        owned_ds_ids = select(Dataset.id).where(Dataset.owner_id == owner_filter)
+        tables_stmt = tables_stmt.where(SchemaTable.dataset_id.in_(owned_ds_ids))
+        ds_all_stmt = ds_all_stmt.where(Dataset.owner_id == owner_filter)
+
+    all_tables = list(db.scalars(tables_stmt).all())
+    all_datasets = {ds.id: ds for ds in db.scalars(ds_all_stmt).all()}
     _detect_relationships(db, engine, all_tables, all_datasets)
 
     db.commit()
-    return get_schema_overview(db)
+    return get_schema_overview(db, current_user=current_user)
 
 
 def _serialize_relationship(
@@ -490,25 +498,38 @@ def _serialize_relationship(
     )
 
 
-def get_schema_overview(db: Session) -> SchemaOverviewResponse:
-    """Return all stored schema tables, columns, and relationships."""
-    tables = list(
-        db.scalars(
-            select(SchemaTable)
-            .options(selectinload(SchemaTable.columns))
-            .order_by(SchemaTable.created_at.desc())
-        ).all()
+def get_schema_overview(
+    db: Session, current_user: User | None = None
+) -> SchemaOverviewResponse:
+    """Return stored schema tables, columns, and relationships authorized for current_user."""
+    owner_filter = scoped_owner_id(current_user)
+    tables_stmt = (
+        select(SchemaTable)
+        .options(selectinload(SchemaTable.columns))
+        .order_by(SchemaTable.created_at.desc())
     )
+    if owner_filter is not None:
+        owned_ds_ids = select(Dataset.id).where(Dataset.owner_id == owner_filter)
+        tables_stmt = tables_stmt.where(SchemaTable.dataset_id.in_(owned_ds_ids))
+
+    tables = list(db.scalars(tables_stmt).all())
     table_map = {t.id: t for t in tables}
 
-    relationships = list(
-        db.scalars(
-            select(SchemaRelationship).order_by(
-                SchemaRelationship.confidence.desc(),
-                SchemaRelationship.created_at.desc(),
-            )
-        ).all()
+    rel_stmt = select(SchemaRelationship).order_by(
+        SchemaRelationship.confidence.desc(),
+        SchemaRelationship.created_at.desc(),
     )
+    if owner_filter is not None:
+        allowed_ids = list(table_map.keys())
+        if allowed_ids:
+            rel_stmt = rel_stmt.where(
+                SchemaRelationship.source_table_id.in_(allowed_ids),
+                SchemaRelationship.target_table_id.in_(allowed_ids),
+            )
+        else:
+            rel_stmt = rel_stmt.where(SchemaRelationship.id == "")
+
+    relationships = list(db.scalars(rel_stmt).all())
 
     total_columns = sum(len(t.columns) for t in tables)
     return SchemaOverviewResponse(
@@ -522,7 +543,9 @@ def get_schema_overview(db: Session) -> SchemaOverviewResponse:
     )
 
 
-def get_schema_table(db: Session, table_id: str) -> SchemaTable:
+def get_schema_table(
+    db: Session, table_id: str, current_user: User | None = None
+) -> SchemaTable:
     table = db.scalar(
         select(SchemaTable)
         .options(selectinload(SchemaTable.columns))
@@ -530,13 +553,19 @@ def get_schema_table(db: Session, table_id: str) -> SchemaTable:
     )
     if table is None:
         raise ResourceNotFoundError(f"Schema table '{table_id}' not found.")
+    if current_user is not None and current_user.role != "admin":
+        ds = db.get(Dataset, table.dataset_id)
+        assert_owner_or_admin(ds.owner_id if ds else None, current_user, "schema table")
     return table
 
 
 def update_schema_table(
-    db: Session, table_id: str, payload: SchemaTableUpdateRequest
+    db: Session,
+    table_id: str,
+    payload: SchemaTableUpdateRequest,
+    current_user: User | None = None,
 ) -> SchemaTable:
-    table = get_schema_table(db, table_id)
+    table = get_schema_table(db, table_id, current_user=current_user)
     if payload.description is not None:
         table.description = payload.description.strip() or None
 
@@ -557,15 +586,21 @@ def update_schema_table(
 
 
 def create_manual_relationship(
-    db: Session, payload: SchemaRelationshipCreateRequest
+    db: Session,
+    payload: SchemaRelationshipCreateRequest,
+    current_user: User | None = None,
 ) -> SchemaRelationshipResponse:
     if payload.source_table_id == payload.target_table_id:
         raise IngestionValidationError(
             "Source and target tables must be different."
         )
 
-    source_table = get_schema_table(db, payload.source_table_id)
-    target_table = get_schema_table(db, payload.target_table_id)
+    source_table = get_schema_table(
+        db, payload.source_table_id, current_user=current_user
+    )
+    target_table = get_schema_table(
+        db, payload.target_table_id, current_user=current_user
+    )
 
     source_cols = {c.column_name: c for c in source_table.columns}
     target_cols = {c.column_name: c for c in target_table.columns}
@@ -601,13 +636,19 @@ def create_manual_relationship(
 
 
 def update_relationship_status(
-    db: Session, relationship_id: str, payload: SchemaRelationshipUpdateRequest
+    db: Session,
+    relationship_id: str,
+    payload: SchemaRelationshipUpdateRequest,
+    current_user: User | None = None,
 ) -> SchemaRelationshipResponse:
     rel = db.get(SchemaRelationship, relationship_id)
     if rel is None:
         raise ResourceNotFoundError(
             f"Schema relationship '{relationship_id}' not found."
         )
+
+    src = get_schema_table(db, rel.source_table_id, current_user=current_user)
+    tgt = get_schema_table(db, rel.target_table_id, current_user=current_user)
 
     rel.status = payload.status
     if payload.relationship_type is not None:
@@ -618,7 +659,5 @@ def update_relationship_status(
     db.commit()
     db.refresh(rel)
 
-    src = db.get(SchemaTable, rel.source_table_id)
-    tgt = db.get(SchemaTable, rel.target_table_id)
     table_map = {t.id: t for t in (src, tgt) if t is not None}
     return _serialize_relationship(rel, table_map)

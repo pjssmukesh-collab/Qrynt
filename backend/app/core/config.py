@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.6.0"
+    APP_VERSION: str = "0.7.0"
     DEBUG: bool = True
 
     # API settings
@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
     DATABASE_URL: str | None = None
+    READONLY_DATABASE_URL: str | None = None
 
     @computed_field
     @property
@@ -86,6 +87,13 @@ class Settings(BaseSettings):
     TEXT2SQL_TIMEOUT_SECONDS: int = 15
     AGENT_MAX_STEPS: int = 8
     AGENT_MAX_SQL_RETRIES: int = 2
+
+    # Authentication & RBAC
+    AUTH_REQUIRED: bool = True
+    JWT_SECRET_KEY: str | None = None
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    BOOTSTRAP_ADMIN_EMAIL: str | None = None
+    BOOTSTRAP_ADMIN_PASSWORD: str | None = None
 
 
 @lru_cache

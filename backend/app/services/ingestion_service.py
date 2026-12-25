@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.security import decrypt_secret, encrypt_secret
 from app.db.init_db import ensure_ingestion_schema
 from app.db.models.ingestion import DataSource, Dataset, ImportJob
+from app.db.models.user import User
 from app.schemas.ingestion import (
     DatabaseImportRequest,
     DatabaseTablesResponse,
@@ -19,6 +20,7 @@ from app.schemas.ingestion import (
     DataSourceTestRequest,
     DataSourceTestResponse,
 )
+from app.services.auth_service import assert_owner_or_admin, scoped_owner_id
 from app.services.db_connector import (
     ConnectionConfig,
     list_remote_tables,
@@ -82,6 +84,7 @@ def import_uploaded_file(
     settings: Settings,
     dataset_name: str | None = None,
     sheet_name: str | None = None,
+    owner_id: str | None = None,
 ) -> tuple[Dataset, ImportJob]:
     """Validate, parse, and persist an uploaded CSV/Excel file into PostgreSQL."""
     file_kind = validate_file_upload(filename, content, settings.max_upload_size_bytes)
@@ -100,6 +103,7 @@ def import_uploaded_file(
 
     dataset = Dataset(
         id=dataset_id,
+        owner_id=owner_id,
         name=display_name[:160],
         source_type=file_kind,
         original_filename=Path(filename).name[:255],
@@ -178,7 +182,10 @@ def test_raw_connection(
 
 
 def create_data_source(
-    db: Session, payload: DataSourceCreate, settings: Settings
+    db: Session,
+    payload: DataSourceCreate,
+    settings: Settings,
+    owner_id: str | None = None,
 ) -> DataSource:
     """Save an external database connection with encrypted password."""
     last_tested_at: datetime | None = None
@@ -203,6 +210,7 @@ def create_data_source(
         last_test_status = "connected"
 
     source = DataSource(
+        owner_id=owner_id,
         name=payload.name,
         db_type=payload.db_type,
         host=payload.host,
@@ -220,22 +228,33 @@ def create_data_source(
     return source
 
 
-def list_data_sources(db: Session) -> list[DataSource]:
+def list_data_sources(
+    db: Session, current_user: User | None = None
+) -> list[DataSource]:
     stmt = select(DataSource).order_by(DataSource.created_at.desc())
+    owner_filter = scoped_owner_id(current_user)
+    if owner_filter is not None:
+        stmt = stmt.where(DataSource.owner_id == owner_filter)
     return list(db.scalars(stmt).all())
 
 
-def get_data_source(db: Session, source_id: str) -> DataSource:
+def get_data_source(
+    db: Session, source_id: str, current_user: User | None = None
+) -> DataSource:
     source = db.get(DataSource, source_id)
     if source is None:
         raise ResourceNotFoundError(f"Data source '{source_id}' not found.")
+    assert_owner_or_admin(source.owner_id, current_user, "data source")
     return source
 
 
 def test_saved_data_source(
-    db: Session, source_id: str, settings: Settings
+    db: Session,
+    source_id: str,
+    settings: Settings,
+    current_user: User | None = None,
 ) -> DataSourceTestResponse:
-    source = get_data_source(db, source_id)
+    source = get_data_source(db, source_id, current_user=current_user)
     config = _config_from_data_source(source, settings)
     result = test_connection(config)
 
@@ -246,9 +265,12 @@ def test_saved_data_source(
 
 
 def get_data_source_tables(
-    db: Session, source_id: str, settings: Settings
+    db: Session,
+    source_id: str,
+    settings: Settings,
+    current_user: User | None = None,
 ) -> DatabaseTablesResponse:
-    source = get_data_source(db, source_id)
+    source = get_data_source(db, source_id, current_user=current_user)
     config = _config_from_data_source(source, settings)
     tables = list_remote_tables(config)
     return DatabaseTablesResponse(
@@ -258,8 +280,10 @@ def get_data_source_tables(
     )
 
 
-def delete_data_source(db: Session, source_id: str) -> None:
-    source = get_data_source(db, source_id)
+def delete_data_source(
+    db: Session, source_id: str, current_user: User | None = None
+) -> None:
+    source = get_data_source(db, source_id, current_user=current_user)
     db.delete(source)
     db.commit()
 
@@ -269,9 +293,10 @@ def import_database_table(
     source_id: str,
     request: DatabaseImportRequest,
     settings: Settings,
+    current_user: User | None = None,
 ) -> tuple[Dataset, ImportJob]:
     """Import a table from a saved database connection into PostgreSQL."""
-    source = get_data_source(db, source_id)
+    source = get_data_source(db, source_id, current_user=current_user)
     config = _config_from_data_source(source, settings)
 
     display_name = request.dataset_name or f"{source.name}_{request.table_name}"
@@ -287,6 +312,7 @@ def import_database_table(
 
     dataset = Dataset(
         id=dataset_id,
+        owner_id=current_user.id if current_user else source.owner_id,
         name=display_name[:160],
         source_type="database",
         source_table_name=source_label[:255],
@@ -358,15 +384,33 @@ def import_database_table(
     return dataset, job
 
 
-def list_datasets(db: Session) -> list[Dataset]:
+def list_datasets(db: Session, current_user: User | None = None) -> list[Dataset]:
     stmt = select(Dataset).order_by(Dataset.created_at.desc())
+    owner_filter = scoped_owner_id(current_user)
+    if owner_filter is not None:
+        stmt = stmt.where(Dataset.owner_id == owner_filter)
     return list(db.scalars(stmt).all())
 
 
-def get_dataset(db: Session, dataset_id: str) -> Dataset:
+def get_dataset(
+    db: Session, dataset_id: str, current_user: User | None = None
+) -> Dataset:
     dataset = db.get(Dataset, dataset_id)
     if dataset is None:
         raise ResourceNotFoundError(f"Dataset '{dataset_id}' not found.")
+    assert_owner_or_admin(dataset.owner_id, current_user, "dataset")
+    return dataset
+
+
+def assign_dataset_owner(db: Session, dataset_id: str, owner_id: str) -> Dataset:
+    """Admin-only helper to assign a dataset (including legacy unowned datasets) to a user."""
+    dataset = get_dataset(db, dataset_id)
+    user = db.get(User, owner_id)
+    if user is None:
+        raise ResourceNotFoundError(f"User '{owner_id}' not found.")
+    dataset.owner_id = user.id
+    db.commit()
+    db.refresh(dataset)
     return dataset
 
 
@@ -376,8 +420,9 @@ def get_dataset_preview(
     limit: int,
     offset: int,
     settings: Settings,
+    current_user: User | None = None,
 ) -> DatasetPreviewResponse:
-    dataset = get_dataset(db, dataset_id)
+    dataset = get_dataset(db, dataset_id, current_user=current_user)
     if dataset.status != "completed":
         raise IngestionValidationError(
             f"Dataset '{dataset.name}' is not ready for preview (status: {dataset.status})."
@@ -412,8 +457,10 @@ def get_dataset_preview(
     )
 
 
-def delete_dataset(db: Session, dataset_id: str) -> None:
-    dataset = get_dataset(db, dataset_id)
+def delete_dataset(
+    db: Session, dataset_id: str, current_user: User | None = None
+) -> None:
+    dataset = get_dataset(db, dataset_id, current_user=current_user)
     engine = _get_bind_engine(db)
     try:
         drop_ingested_table(engine, dataset.target_table_name, dataset.target_schema)
@@ -430,8 +477,16 @@ def list_import_jobs(
     db: Session,
     dataset_id: str | None = None,
     status_filter: str | None = None,
+    current_user: User | None = None,
 ) -> list[ImportJob]:
     stmt = select(ImportJob).order_by(ImportJob.created_at.desc())
+    owner_filter = scoped_owner_id(current_user)
+    if owner_filter is not None:
+        owned_ds = select(Dataset.id).where(Dataset.owner_id == owner_filter)
+        owned_src = select(DataSource.id).where(DataSource.owner_id == owner_filter)
+        stmt = stmt.where(
+            ImportJob.dataset_id.in_(owned_ds) | ImportJob.data_source_id.in_(owned_src)
+        )
     if dataset_id:
         stmt = stmt.where(ImportJob.dataset_id == dataset_id)
     if status_filter:
@@ -439,8 +494,19 @@ def list_import_jobs(
     return list(db.scalars(stmt).all())
 
 
-def get_import_job(db: Session, job_id: str) -> ImportJob:
+def get_import_job(
+    db: Session, job_id: str, current_user: User | None = None
+) -> ImportJob:
     job = db.get(ImportJob, job_id)
     if job is None:
         raise ResourceNotFoundError(f"Import job '{job_id}' not found.")
+    if current_user is not None and current_user.role != "admin":
+        owner_id = None
+        if job.dataset_id:
+            ds = db.get(Dataset, job.dataset_id)
+            owner_id = ds.owner_id if ds else None
+        elif job.data_source_id:
+            src = db.get(DataSource, job.data_source_id)
+            owner_id = src.owner_id if src else None
+        assert_owner_or_admin(owner_id, current_user, "import job")
     return job

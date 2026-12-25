@@ -131,3 +131,48 @@ npm run dev
 ```
 
 - Frontend App: `http://localhost:5173`
+
+
+## v0.7.0 – Security, RBAC & Evaluation
+
+### Running the Security & Full Backend Test Suite
+
+All tests run deterministically offline using an isolated SQLite database and mocked Gemini responses (no external DB or API key required):
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pytest -v
+```
+
+To run only the security and RBAC tests:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pytest -v tests/test_security_suite.py tests/test_auth_and_rbac.py
+```
+
+### Running the AI & Security Evaluation Benchmark
+
+Run via Pytest:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pytest -v tests/test_evaluation.py
+```
+
+Or run the CLI benchmark directly to generate JSON (`backend/evaluation_reports/latest_report.json`) and text (`backend/evaluation_reports/latest_summary.txt`) reports:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m app.services.evaluation
+```
+
+Admins can also trigger the benchmark via API: `POST /api/v1/evaluation/run`.
+
+### Interpreting Evaluation Results
+
+- **Pass Rate & Difficulty Breakdown (`easy`, `medium`, `hard`, `security`)**: Measures end-to-end correctness across filtering, aggregation, date queries, multi-table `JOIN`s, and adversarial security cases.
+- **SQL Generation / Execution / Result Correctness Rates**: Separates LLM SQL formatting issues from SQLite/PostgreSQL runtime errors and semantic query mismatches.
+- **Schema Selection Accuracy**: Verifies `retrieve_relevant_schema_tool` selects the expected tables while ignoring unrelated distractor tables (e.g., `hr_notes`).
+- **Unsafe SQL Rejection Rate**: Must remain `100%` across prompt-injection, DML/DDL, stacked-statement, and metadata-table exfiltration attempts.
+- **AI Response Quality Rate**: Verifies non-empty, grounded explanations containing expected key figures.

@@ -16,3 +16,7 @@ class ResourceNotFoundError(IngestionError):
 
 class DatabaseConnectionError(IngestionError):
     """Raised when connecting to or reading from an external database fails."""
+
+
+class AccessDeniedError(IngestionError):
+    """Raised when an authenticated user is not authorized to access a resource."""

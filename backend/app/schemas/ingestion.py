@@ -26,6 +26,7 @@ class DatasetResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    owner_id: str | None = None
     name: str
     source_type: SourceType
     original_filename: str | None = None
@@ -45,6 +46,12 @@ class DatasetResponse(BaseModel):
     error_message: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class DatasetOwnerUpdateRequest(BaseModel):
+    """Admin-only request to assign a dataset to a specific user."""
+
+    owner_id: str
 
 
 class DatasetListResponse(BaseModel):
@@ -180,6 +187,7 @@ class DataSourceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    owner_id: str | None = None
     name: str
     db_type: DbType
     host: str | None = None

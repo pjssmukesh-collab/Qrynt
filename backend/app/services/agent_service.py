@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
 from app.db.models.agent import AgentMessage, AgentSession
+from app.db.models.user import User
 from app.schemas.agent import (
     AgentAskRequest,
     AgentAskResponse,
@@ -25,6 +26,7 @@ from app.services.agent_tools import (
     retrieve_relevant_schema_tool,
     validate_sql_tool,
 )
+from app.services.auth_service import assert_owner_or_admin, scoped_owner_id
 from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
 from app.services.gemini_client import (
     call_gemini_with_tools,
@@ -89,10 +91,12 @@ def _dispatch_tool(
             db=db,
             question=q,
             dataset_ids=state.get("dataset_ids"),
+            owner_id=state.get("owner_id"),
         )
         state["schema_text"] = result.get("schema_text", "")
         state["table_ids"] = result.get("table_ids", [])
         state["allowed_table_names"] = result.get("allowed_table_names", [])
+        state["allowed_columns_by_table"] = result.get("allowed_columns_by_table", {})
         state["dialect"] = result.get("dialect", state["dialect"])
         # Return concise schema payload to Gemini
         output = {
@@ -132,6 +136,7 @@ def _dispatch_tool(
         result = validate_sql_tool(
             sql=sql_arg,
             allowed_table_names=state.get("allowed_table_names"),
+            allowed_columns_by_table=state.get("allowed_columns_by_table"),
         )
         state["last_sql"] = result["normalized_sql"] or sql_arg
         state["last_valid"] = result["is_valid"]
@@ -162,6 +167,8 @@ def _dispatch_tool(
                     question=state["question"],
                     explanation=state.get("last_explanation"),
                     allowed_table_names=state.get("allowed_table_names"),
+                    allowed_columns_by_table=state.get("allowed_columns_by_table"),
+                    owner_id=state.get("actor_user_id"),
                 )
             except IngestionValidationError as exc:
                 result = {
@@ -199,6 +206,7 @@ def ask_agent(
     db: Session,
     request: AgentAskRequest,
     settings: Settings,
+    current_user: User | None = None,
 ) -> AgentAskResponse:
     """Run the AI Data Analyst agent workflow for a user question or follow-up."""
     if request.session_id:
@@ -211,9 +219,13 @@ def ask_agent(
             raise ResourceNotFoundError(
                 f"Agent session '{request.session_id}' not found."
             )
+        assert_owner_or_admin(session.owner_id, current_user, "agent session")
     else:
         title = request.question[:80].strip()
-        session = AgentSession(title=title)
+        session = AgentSession(
+            owner_id=current_user.id if current_user else None,
+            title=title,
+        )
         db.add(session)
         db.flush()
         session.messages = []
@@ -239,11 +251,14 @@ def ask_agent(
         "effective_question": effective_question,
         "conversation_context": conversation_context,
         "dataset_ids": request.dataset_ids,
+        "owner_id": scoped_owner_id(current_user),
+        "actor_user_id": current_user.id if current_user else None,
         "dialect": dialect,
         "schema_text": "",
         "relationships_text": "",
         "table_ids": [],
         "allowed_table_names": [],
+        "allowed_columns_by_table": {},
         "last_sql": None,
         "last_explanation": None,
         "last_valid": False,
@@ -383,6 +398,7 @@ def execute_reviewed_agent_sql(
     session_id: str,
     request: AgentExecuteReviewedRequest,
     settings: Settings,
+    current_user: User | None = None,
 ) -> AgentMessageResponse:
     """Execute user-reviewed SQL for a pending_review assistant message and explain results."""
     session = db.scalar(
@@ -392,6 +408,7 @@ def execute_reviewed_agent_sql(
     )
     if session is None:
         raise ResourceNotFoundError(f"Agent session '{session_id}' not found.")
+    assert_owner_or_admin(session.owner_id, current_user, "agent session")
 
     msg = db.get(AgentMessage, request.message_id)
     if msg is None or msg.session_id != session.id or msg.role != "assistant":
@@ -407,13 +424,30 @@ def execute_reviewed_agent_sql(
         if candidate.role == "user":
             question = candidate.content
 
+    # Enforce the same dataset table & column restrictions as autonomous execution
+    schema_scope = retrieve_relevant_schema_tool(
+        db=db,
+        question=question,
+        max_tables=100,
+        owner_id=scoped_owner_id(current_user),
+    )
+    allowed_table_names = schema_scope.get("allowed_table_names") or []
+    allowed_columns_by_table = schema_scope.get("allowed_columns_by_table") or {}
+    if not allowed_table_names:
+        raise IngestionValidationError(
+            "No analyzed datasets are available for SQL execution."
+        )
+
     start = time.perf_counter()
     exec_result = execute_sql_tool(
         db=db,
         sql=request.sql,
         settings=settings,
         question=question,
+        allowed_table_names=allowed_table_names,
+        allowed_columns_by_table=allowed_columns_by_table,
         max_rows=request.max_rows,
+        owner_id=current_user.id if current_user else None,
     )
     elapsed_tool_ms = round((time.perf_counter() - start) * 1000, 2)
 
@@ -474,13 +508,18 @@ def execute_reviewed_agent_sql(
     return AgentMessageResponse.model_validate(msg)
 
 
-def list_agent_sessions(db: Session) -> list[AgentSession]:
+def list_agent_sessions(
+    db: Session, current_user: User | None = None
+) -> list[AgentSession]:
     stmt = select(AgentSession).order_by(AgentSession.updated_at.desc())
+    owner_filter = scoped_owner_id(current_user)
+    if owner_filter is not None:
+        stmt = stmt.where(AgentSession.owner_id == owner_filter)
     return list(db.scalars(stmt).all())
 
 
 def get_agent_session_detail(
-    db: Session, session_id: str
+    db: Session, session_id: str, current_user: User | None = None
 ) -> AgentSessionDetailResponse:
     session = db.scalar(
         select(AgentSession)
@@ -489,6 +528,7 @@ def get_agent_session_detail(
     )
     if session is None:
         raise ResourceNotFoundError(f"Agent session '{session_id}' not found.")
+    assert_owner_or_admin(session.owner_id, current_user, "agent session")
 
     return AgentSessionDetailResponse(
         session=AgentSessionSummary.model_validate(session),
@@ -496,9 +536,12 @@ def get_agent_session_detail(
     )
 
 
-def delete_agent_session(db: Session, session_id: str) -> None:
+def delete_agent_session(
+    db: Session, session_id: str, current_user: User | None = None
+) -> None:
     session = db.get(AgentSession, session_id)
     if session is None:
         raise ResourceNotFoundError(f"Agent session '{session_id}' not found.")
+    assert_owner_or_admin(session.owner_id, current_user, "agent session")
     db.delete(session)
     db.commit()

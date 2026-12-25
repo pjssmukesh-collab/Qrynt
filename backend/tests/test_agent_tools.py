@@ -128,3 +128,64 @@ def test_validate_and_execute_sql_tools(tools_db) -> None:
     assert executed["success"] is True
     assert executed["row_count"] == 2
     assert executed["rows"][0]["name"] == "Alice"
+
+
+def test_sql_validator_aliases_comma_joins_columns_and_select_into(tools_db) -> None:
+    db, _ = tools_db
+    schema_res = retrieve_relevant_schema_tool(
+        db=db, question="customers orders", max_tables=2
+    )
+    by_name = {t["display_name"]: t["table_name"] for t in schema_res["tables"]}
+    cust_tbl = by_name["customers"]
+    ord_tbl = by_name["orders"]
+    allowed_tables = schema_res["allowed_table_names"]
+    allowed_cols = schema_res["allowed_columns_by_table"]
+
+    # 1. Valid table aliases in JOIN
+    ok_alias = validate_sql_tool(
+        sql=(
+            f'SELECT c.name, o.amount FROM "{ord_tbl}" AS o '
+            f'JOIN "{cust_tbl}" c ON o.customer_id = c.id'
+        ),
+        allowed_table_names=allowed_tables,
+        allowed_columns_by_table=allowed_cols,
+    )
+    assert ok_alias["is_valid"] is True
+
+    # 2. Valid comma-separated join
+    ok_comma = validate_sql_tool(
+        sql=(
+            f'SELECT c.name, o.amount FROM "{ord_tbl}" o, "{cust_tbl}" c '
+            f'WHERE o.customer_id = c.id'
+        ),
+        allowed_table_names=allowed_tables,
+        allowed_columns_by_table=allowed_cols,
+    )
+    assert ok_comma["is_valid"] is True
+
+    # 3. Invalid qualified column on alias
+    bad_col = validate_sql_tool(
+        sql=f'SELECT o.nonexistent_col FROM "{ord_tbl}" o',
+        allowed_table_names=allowed_tables,
+        allowed_columns_by_table=allowed_cols,
+    )
+    assert bad_col["is_valid"] is False
+    assert "does not exist" in bad_col["errors"][0]
+
+    # 4. Comma-join referencing unauthorized table
+    bad_comma_tbl = validate_sql_tool(
+        sql=f'SELECT o.id FROM "{ord_tbl}" o, data_sources ds',
+        allowed_table_names=allowed_tables,
+        allowed_columns_by_table=allowed_cols,
+    )
+    assert bad_comma_tbl["is_valid"] is False
+    assert "data_sources" in bad_comma_tbl["errors"][0]
+
+    # 5. PostgreSQL SELECT ... INTO rejected
+    bad_select_into = validate_sql_tool(
+        sql=f'SELECT * INTO evil_copy FROM "{cust_tbl}"',
+        allowed_table_names=allowed_tables,
+        allowed_columns_by_table=allowed_cols,
+    )
+    assert bad_select_into["is_valid"] is False
+    assert "SELECT INTO" in bad_select_into["errors"][0]

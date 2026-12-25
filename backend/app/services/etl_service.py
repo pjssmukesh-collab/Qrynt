@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.db.init_db import ensure_ingestion_schema
 from app.db.models.etl import EtlJob
 from app.db.models.ingestion import Dataset
+from app.db.models.user import User
 from app.schemas.etl import (
     DataQualitySummary,
     DatasetLineageResponse,
@@ -21,6 +22,7 @@ from app.schemas.etl import (
     EtlTransformConfig,
 )
 from app.schemas.ingestion import DatasetResponse
+from app.services.auth_service import assert_owner_or_admin, scoped_owner_id
 from app.services.etl_engine import apply_transformations, profile_dataframe
 from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
 from app.services.identifiers import make_target_table_name
@@ -90,20 +92,23 @@ def _dataframe_to_preview_rows(
 
 
 def get_dataset_quality_profile(
-    db: Session, dataset_id: str
+    db: Session, dataset_id: str, current_user: User | None = None
 ) -> DataQualitySummary:
     """Inspect an existing dataset and return its Pandas data quality profile."""
-    dataset = get_dataset(db, dataset_id)
+    dataset = get_dataset(db, dataset_id, current_user=current_user)
     engine = _get_bind_engine(db)
     df = _load_dataset_dataframe(engine, dataset)
     return profile_dataframe(df)
 
 
 def preview_dataset_etl(
-    db: Session, dataset_id: str, config: EtlTransformConfig
+    db: Session,
+    dataset_id: str,
+    config: EtlTransformConfig,
+    current_user: User | None = None,
 ) -> EtlPreviewResponse:
     """Run ETL transformations in memory and return before/after preview without saving."""
-    dataset = get_dataset(db, dataset_id)
+    dataset = get_dataset(db, dataset_id, current_user=current_user)
     engine = _get_bind_engine(db)
     source_df = _load_dataset_dataframe(engine, dataset)
 
@@ -134,9 +139,10 @@ def execute_dataset_etl(
     dataset_id: str,
     config: EtlTransformConfig,
     settings: Settings,
+    current_user: User | None = None,
 ) -> EtlExecuteResponse:
     """Clean/transform a dataset and store the processed version separately in PostgreSQL."""
-    source_dataset = get_dataset(db, dataset_id)
+    source_dataset = get_dataset(db, dataset_id, current_user=current_user)
     engine = _get_bind_engine(db)
     source_df = _load_dataset_dataframe(engine, source_dataset)
 
@@ -176,6 +182,7 @@ def execute_dataset_etl(
 
         target_dataset = Dataset(
             id=target_dataset_id,
+            owner_id=current_user.id if current_user else source_dataset.owner_id,
             name=output_name[:160],
             source_type=source_dataset.source_type,
             original_filename=source_dataset.original_filename,
@@ -240,9 +247,11 @@ def execute_dataset_etl(
     )
 
 
-def get_dataset_lineage(db: Session, dataset_id: str) -> DatasetLineageResponse:
+def get_dataset_lineage(
+    db: Session, dataset_id: str, current_user: User | None = None
+) -> DatasetLineageResponse:
     """Return parent/child processed versions and ETL job history for a dataset."""
-    dataset = get_dataset(db, dataset_id)
+    dataset = get_dataset(db, dataset_id, current_user=current_user)
     parent = (
         db.get(Dataset, dataset.parent_dataset_id)
         if dataset.parent_dataset_id
@@ -275,16 +284,27 @@ def get_dataset_lineage(db: Session, dataset_id: str) -> DatasetLineageResponse:
 
 
 def list_etl_jobs(
-    db: Session, source_dataset_id: str | None = None
+    db: Session,
+    source_dataset_id: str | None = None,
+    current_user: User | None = None,
 ) -> list[EtlJob]:
     stmt = select(EtlJob).order_by(EtlJob.created_at.desc())
+    owner_filter = scoped_owner_id(current_user)
+    if owner_filter is not None:
+        owned_ds = select(Dataset.id).where(Dataset.owner_id == owner_filter)
+        stmt = stmt.where(EtlJob.source_dataset_id.in_(owned_ds))
     if source_dataset_id:
         stmt = stmt.where(EtlJob.source_dataset_id == source_dataset_id)
     return list(db.scalars(stmt).all())
 
 
-def get_etl_job(db: Session, job_id: str) -> EtlJob:
+def get_etl_job(
+    db: Session, job_id: str, current_user: User | None = None
+) -> EtlJob:
     job = db.get(EtlJob, job_id)
     if job is None:
         raise ResourceNotFoundError(f"ETL job '{job_id}' not found.")
+    if current_user is not None and current_user.role != "admin":
+        ds = db.get(Dataset, job.source_dataset_id)
+        assert_owner_or_admin(ds.owner_id if ds else None, current_user, "ETL job")
     return job

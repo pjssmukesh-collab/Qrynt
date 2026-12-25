@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response, status
 
-from app.api.deps import AppSettings, DbSession
+from app.api.deps import AnalystOrAdminUser, AppSettings, DbSession
 from app.schemas.ingestion import (
     DatabaseImportRequest,
     DatabaseTablesResponse,
@@ -14,6 +14,7 @@ from app.schemas.ingestion import (
     UploadImportResponse,
 )
 from app.services.exceptions import (
+    AccessDeniedError,
     DatabaseConnectionError,
     IngestionValidationError,
     ResourceNotFoundError,
@@ -41,6 +42,7 @@ router = APIRouter(prefix="/data-sources", tags=["Data Sources"])
 def test_connection_endpoint(
     payload: DataSourceTestRequest,
     settings: AppSettings,
+    _user: AnalystOrAdminUser,
 ) -> DataSourceTestResponse:
     return test_raw_connection(payload, settings)
 
@@ -55,9 +57,15 @@ def create_source(
     payload: DataSourceCreate,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
 ) -> DataSourceResponse:
     try:
-        source = create_data_source(db, payload, settings)
+        source = create_data_source(
+            db,
+            payload,
+            settings,
+            owner_id=current_user.id if current_user else None,
+        )
         return DataSourceResponse.model_validate(source)
     except DatabaseConnectionError as exc:
         raise HTTPException(
@@ -71,8 +79,11 @@ def create_source(
     response_model=DataSourceListResponse,
     summary="List saved database connections",
 )
-def list_sources(db: DbSession) -> DataSourceListResponse:
-    sources = list_data_sources(db)
+def list_sources(
+    db: DbSession,
+    current_user: AnalystOrAdminUser,
+) -> DataSourceListResponse:
+    sources = list_data_sources(db, current_user=current_user)
     return DataSourceListResponse(
         items=[DataSourceResponse.model_validate(s) for s in sources],
         total=len(sources),
@@ -84,13 +95,22 @@ def list_sources(db: DbSession) -> DataSourceListResponse:
     response_model=DataSourceResponse,
     summary="Get saved database connection",
 )
-def get_source(source_id: str, db: DbSession) -> DataSourceResponse:
+def get_source(
+    source_id: str,
+    db: DbSession,
+    current_user: AnalystOrAdminUser,
+) -> DataSourceResponse:
     try:
-        source = get_data_source(db, source_id)
+        source = get_data_source(db, source_id, current_user=current_user)
         return DataSourceResponse.model_validate(source)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
 
@@ -104,12 +124,20 @@ def test_saved_source(
     source_id: str,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
 ) -> DataSourceTestResponse:
     try:
-        return test_saved_data_source(db, source_id, settings)
+        return test_saved_data_source(
+            db, source_id, settings, current_user=current_user
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
 
@@ -123,12 +151,20 @@ def list_source_tables(
     source_id: str,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
 ) -> DatabaseTablesResponse:
     try:
-        return get_data_source_tables(db, source_id, settings)
+        return get_data_source_tables(
+            db, source_id, settings, current_user=current_user
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
     except DatabaseConnectionError as exc:
@@ -149,9 +185,12 @@ def import_from_source(
     request: DatabaseImportRequest,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
 ) -> UploadImportResponse:
     try:
-        dataset, job = import_database_table(db, source_id, request, settings)
+        dataset, job = import_database_table(
+            db, source_id, request, settings, current_user=current_user
+        )
         return UploadImportResponse(
             dataset=DatasetResponse.model_validate(dataset),
             job=ImportJobResponse.model_validate(job),
@@ -159,6 +198,11 @@ def import_from_source(
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
     except IngestionValidationError as exc:
@@ -178,12 +222,21 @@ def import_from_source(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete saved database connection",
 )
-def remove_source(source_id: str, db: DbSession) -> Response:
+def remove_source(
+    source_id: str,
+    db: DbSession,
+    current_user: AnalystOrAdminUser,
+) -> Response:
     try:
-        delete_data_source(db, source_id)
+        delete_data_source(db, source_id, current_user=current_user)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc

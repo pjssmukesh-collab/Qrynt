@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import AppSettings, DbSession
+from app.api.deps import AnyAuthenticatedUser, AppSettings, DbSession
 from app.schemas.text2sql import (
     QueryHistoryListResponse,
     QueryHistoryResponse,
@@ -11,7 +11,11 @@ from app.schemas.text2sql import (
     TextToSqlGenerateResponse,
     TextToSqlValidateRequest,
 )
-from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
+from app.services.exceptions import (
+    AccessDeniedError,
+    IngestionValidationError,
+    ResourceNotFoundError,
+)
 from app.services.gemini_client import (
     GeminiConfigurationError,
     GeminiGenerationError,
@@ -37,9 +41,12 @@ def generate_sql(
     request: TextToSqlGenerateRequest,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnyAuthenticatedUser,
 ) -> TextToSqlGenerateResponse:
     try:
-        return generate_sql_from_question(db=db, request=request, settings=settings)
+        return generate_sql_from_question(
+            db=db, request=request, settings=settings, current_user=current_user
+        )
     except GeminiConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -63,7 +70,10 @@ def generate_sql(
     summary="Validate read-only SQL",
     description="Check that a SQL query is a safe, single read-only SELECT statement.",
 )
-def validate_sql(request: TextToSqlValidateRequest) -> SqlValidationResult:
+def validate_sql(
+    request: TextToSqlValidateRequest,
+    _user: AnyAuthenticatedUser,
+) -> SqlValidationResult:
     return validate_read_only_sql(request.sql)
 
 
@@ -77,9 +87,17 @@ def execute_sql(
     request: TextToSqlExecuteRequest,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnyAuthenticatedUser,
 ) -> TextToSqlExecuteResponse:
     try:
-        return execute_validated_sql(db=db, request=request, settings=settings)
+        return execute_validated_sql(
+            db=db, request=request, settings=settings, current_user=current_user
+        )
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -94,9 +112,10 @@ def execute_sql(
 )
 def get_history(
     db: DbSession,
+    current_user: AnyAuthenticatedUser,
     limit: int = Query(default=30, ge=1, le=100),
 ) -> QueryHistoryListResponse:
-    items = list_query_history(db, limit=limit)
+    items = list_query_history(db, limit=limit, current_user=current_user)
     return QueryHistoryListResponse(
         items=[QueryHistoryResponse.model_validate(item) for item in items],
         total=len(items),
@@ -108,12 +127,21 @@ def get_history(
     response_model=QueryHistoryResponse,
     summary="Get Text-to-SQL query history item",
 )
-def get_history_item(query_id: str, db: DbSession) -> QueryHistoryResponse:
+def get_history_item(
+    query_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> QueryHistoryResponse:
     try:
-        item = get_query_history_item(db, query_id)
+        item = get_query_history_item(db, query_id, current_user=current_user)
         return QueryHistoryResponse.model_validate(item)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc

@@ -92,6 +92,7 @@ def retrieve_relevant_schema_tool(
     question: str,
     dataset_ids: list[str] | None = None,
     max_tables: int = 6,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
     """Tool 1: Retrieve only the relevant database tables, columns, and types for a question."""
     stmt = (
@@ -99,20 +100,29 @@ def retrieve_relevant_schema_tool(
         .options(selectinload(SchemaTable.columns))
         .order_by(SchemaTable.created_at.desc())
     )
+    if owner_id is not None:
+        owned_ds_ids = select(Dataset.id).where(Dataset.owner_id == owner_id)
+        stmt = stmt.where(SchemaTable.dataset_id.in_(owned_ds_ids))
     if dataset_ids:
         stmt = stmt.where(SchemaTable.dataset_id.in_(dataset_ids))
     all_tables = list(db.scalars(stmt).all())
 
     if not all_tables:
         ds_stmt = select(Dataset).where(Dataset.status == "completed")
+        if owner_id is not None:
+            ds_stmt = ds_stmt.where(Dataset.owner_id == owner_id)
         if dataset_ids:
             ds_stmt = ds_stmt.where(Dataset.id.in_(dataset_ids))
         if db.scalars(ds_stmt).first() is not None:
+            from app.db.models.user import User
+
+            fake_user = db.get(User, owner_id) if owner_id else None
             analyze_schemas(
                 db,
                 SchemaAnalyzeRequest(dataset_ids=dataset_ids)
                 if dataset_ids
                 else None,
+                current_user=fake_user,
             )
             all_tables = list(db.scalars(stmt).all())
 
@@ -158,16 +168,19 @@ def retrieve_relevant_schema_tool(
 
     dialect = _get_bind_engine(db).dialect.name
     allowed_names: list[str] = []
+    allowed_columns_by_table: dict[str, list[str]] = {}
     schema_lines: list[str] = []
     tables_payload: list[dict[str, Any]] = []
 
     for tbl in selected:
         qname = _qualified_name(tbl, dialect)
-        allowed_names.append(
+        canonical_name = (
             f"{tbl.schema_name}.{tbl.table_name}"
             if dialect == "postgresql" and tbl.schema_name
             else tbl.table_name
         )
+        allowed_names.append(canonical_name)
+        allowed_columns_by_table[canonical_name] = [c.column_name for c in tbl.columns]
         schema_lines.append(
             f"Table {qname} (dataset: '{tbl.display_name}', rows: {tbl.row_count})"
         )
@@ -209,6 +222,7 @@ def retrieve_relevant_schema_tool(
         "tables": tables_payload,
         "table_ids": [t.id for t in selected],
         "allowed_table_names": allowed_names,
+        "allowed_columns_by_table": allowed_columns_by_table,
         "schema_text": "\n".join(schema_lines).strip(),
         "dialect": dialect,
         "summary": f"Retrieved {len(selected)} relevant table(s) out of {len(all_tables)} available.",
@@ -314,10 +328,20 @@ def generate_sql_tool(
 def validate_sql_tool(
     sql: str,
     allowed_table_names: list[str] | None = None,
+    allowed_columns_by_table: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
-    """Tool 4: Strictly validate read-only SELECT safety and table references."""
+    """Tool 4: Strictly validate read-only SELECT safety, table references, and qualified columns."""
     allowed_set = set(allowed_table_names) if allowed_table_names else None
-    result = validate_sql_against_schema(sql, allowed_tables=allowed_set)
+    cols_map = (
+        {k: set(v) for k, v in allowed_columns_by_table.items()}
+        if allowed_columns_by_table
+        else None
+    )
+    result = validate_sql_against_schema(
+        sql,
+        allowed_tables=allowed_set,
+        allowed_columns_by_table=cols_map,
+    )
     return {
         "is_valid": result.is_valid,
         "normalized_sql": result.normalized_sql,
@@ -337,12 +361,20 @@ def execute_sql_tool(
     question: str | None = None,
     explanation: str | None = None,
     allowed_table_names: list[str] | None = None,
+    allowed_columns_by_table: dict[str, list[str]] | None = None,
     max_rows: int | None = None,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
     """Tool 5: Execute strictly validated read-only SQL and log to QueryHistory."""
+    cols_map = (
+        {k: set(v) for k, v in allowed_columns_by_table.items()}
+        if allowed_columns_by_table
+        else None
+    )
     validation = validate_sql_against_schema(
         sql,
         allowed_tables=set(allowed_table_names) if allowed_table_names else None,
+        allowed_columns_by_table=cols_map,
     )
     if not validation.is_valid:
         return {
@@ -352,6 +384,7 @@ def execute_sql_tool(
         }
 
     history = QueryHistory(
+        owner_id=owner_id,
         question=question or "AI Agent Query",
         generated_sql=validation.normalized_sql,
         explanation=explanation,
@@ -362,6 +395,9 @@ def execute_sql_tool(
     db.commit()
     db.refresh(history)
 
+    from app.db.models.user import User
+
+    acting_user = db.get(User, owner_id) if owner_id else None
     exec_res = execute_validated_sql(
         db=db,
         request=TextToSqlExecuteRequest(
@@ -370,6 +406,7 @@ def execute_sql_tool(
             max_rows=max_rows,
         ),
         settings=settings,
+        current_user=acting_user,
     )
     return {
         "success": True,

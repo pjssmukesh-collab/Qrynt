@@ -1,5 +1,37 @@
 import { env } from "../config/env";
 
+const TOKEN_STORAGE_KEY = "qrynt_access_token";
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+export function getStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
 export class ApiError extends Error {
   status: number;
   data: unknown;
@@ -35,18 +67,28 @@ export async function apiRequest<T>(
   const url = `${env.apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
+  const token = getStoredToken();
 
-  const headers: HeadersInit = isFormData
-    ? { ...(options.headers ?? {}) }
-    : {
-        "Content-Type": "application/json",
-        ...(options.headers ?? {}),
-      };
+  const headers: Record<string, string> = isFormData
+    ? {}
+    : { "Content-Type": "application/json" };
+
+  if (options.headers) {
+    Object.assign(headers, options.headers as Record<string, string>);
+  }
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
   const response = await fetch(url, {
     ...options,
     headers,
   });
+
+  if (response.status === 401 && !path.startsWith("/auth/login")) {
+    setStoredToken(null);
+    unauthorizedListeners.forEach((cb) => cb());
+  }
 
   if (response.status === 204) {
     return { status: response.status, data: undefined as T };

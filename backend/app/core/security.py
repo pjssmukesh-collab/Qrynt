@@ -4,17 +4,17 @@ import logging
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
 _DEV_FALLBACK_SEED = "datamind-ai-local-dev-key-change-in-production"
 
 
-def _get_fernet() -> Fernet:
+def _get_fernet(settings: Settings | None = None) -> Fernet:
     """Build a Fernet instance from configured key or a local dev fallback."""
-    settings = get_settings()
-    configured_key = settings.CREDENTIAL_ENCRYPTION_KEY
+    active_settings = settings or get_settings()
+    configured_key = (active_settings.CREDENTIAL_ENCRYPTION_KEY or "").strip()
 
     if configured_key:
         try:
@@ -24,15 +24,22 @@ def _get_fernet() -> Fernet:
                 "CREDENTIAL_ENCRYPTION_KEY must be a valid base64-encoded 32-byte Fernet key."
             ) from exc
 
-    if settings.APP_ENV.lower() == "production":
-        logger.warning(
-            "CREDENTIAL_ENCRYPTION_KEY is not set in production! "
-            "Configure a persistent Fernet key in environment variables."
+    if active_settings.APP_ENV.lower() == "production":
+        raise ValueError(
+            "CREDENTIAL_ENCRYPTION_KEY must be configured when APP_ENV is 'production'."
         )
 
     digest = hashlib.sha256(_DEV_FALLBACK_SEED.encode("utf-8")).digest()
     fallback_key = base64.urlsafe_b64encode(digest)
     return Fernet(fallback_key)
+
+
+def validate_security_configuration(settings: Settings | None = None) -> None:
+    """Validate security configuration on startup (fails fast in production)."""
+    from app.core.auth import get_jwt_secret
+
+    _get_fernet(settings)
+    get_jwt_secret(settings)
 
 
 def encrypt_secret(plaintext: str | None) -> str | None:

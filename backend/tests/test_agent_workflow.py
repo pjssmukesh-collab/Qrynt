@@ -35,6 +35,7 @@ def agent_client():
         return Settings(
             MAX_UPLOAD_SIZE_MB=5,
             APP_ENV="test",
+            AUTH_REQUIRED=False,
             GEMINI_API_KEY="test-gemini-key",
             GOOGLE_CLOUD_PROJECT_ID="gen-lang-client-0772300586",
         )
@@ -302,6 +303,22 @@ def test_agent_self_correction_and_review_mode(
         json={"message_id": msg["id"], "sql": f'DROP TABLE "{cust_table}"'},
     )
     assert bad_exec.status_code == 400
+
+    # Review-mode attempt to access internal metadata tables must be rejected with 400
+    meta_exec = agent_client.post(
+        f"/api/v1/agent/sessions/{session_id}/execute",
+        json={"message_id": msg["id"], "sql": "SELECT * FROM data_sources"},
+    )
+    assert meta_exec.status_code == 400
+    assert "data_sources" in meta_exec.json()["detail"]
+
+    # Review-mode attempt to reference nonexistent qualified column must be rejected with 400
+    bad_col_exec = agent_client.post(
+        f"/api/v1/agent/sessions/{session_id}/execute",
+        json={"message_id": msg["id"], "sql": f'SELECT c.bogus_col FROM "{cust_table}" c'},
+    )
+    assert bad_col_exec.status_code == 400
+    assert "bogus_col" in bad_col_exec.json()["detail"]
 
     # Execute reviewed valid SQL
     exec_res = agent_client.post(

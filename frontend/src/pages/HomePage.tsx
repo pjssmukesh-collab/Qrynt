@@ -1,34 +1,52 @@
 import { useCallback, useEffect, useState } from "react";
 import { AiAnalystPanel } from "../components/AiAnalystPanel";
+import { AuthPage } from "../components/AuthPage";
+import { DashboardOverviewPanel } from "../components/DashboardOverviewPanel";
 import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
 import { DatasetsPanel } from "../components/DatasetsPanel";
 import { EtlStudioPanel } from "../components/EtlStudioPanel";
 import { FileUploadPanel } from "../components/FileUploadPanel";
 import { ImportJobsPanel } from "../components/ImportJobsPanel";
+import { QueryHistoryPanel } from "../components/QueryHistoryPanel";
 import { SchemaExplorerPanel } from "../components/SchemaExplorerPanel";
+import { SettingsPanel } from "../components/SettingsPanel";
+import { Sidebar, type NavSection } from "../components/Sidebar";
 import { TextToSqlPanel } from "../components/TextToSqlPanel";
+import { UsersAdminPanel } from "../components/UsersAdminPanel";
 import { env } from "../config/env";
+import { getStoredToken, onUnauthorized } from "../services/apiClient";
+import { fetchCurrentUser, logoutUser } from "../services/authService";
 import { fetchHealthStatus } from "../services/healthService";
+import type { User } from "../types/auth";
 import type { EtlExecuteResponse } from "../types/etl";
 import type { HealthResponse } from "../types/health";
 import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
-type ActiveTab =
-  | "analyst"
-  | "upload"
-  | "databases"
-  | "etl"
-  | "schema"
-  | "text2sql"
-  | "datasets"
-  | "jobs";
+
+const SECTION_TITLES: Record<NavSection, string> = {
+  dashboard: "Dashboard Overview",
+  datasets: "Datasets & File Upload",
+  schema: "Schema Explorer",
+  databases: "Database Connections",
+  analyst: "AI Data Analyst",
+  text2sql: "Text-to-SQL",
+  history: "Query History",
+  etl: "ETL & Import Jobs",
+  settings: "Settings",
+  users: "User Management",
+};
 
 export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("analyst");
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+
+  const [activeSection, setActiveSection] = useState<NavSection>("dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const checkHealth = useCallback(async () => {
@@ -43,7 +61,7 @@ export function HomePage() {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : "Unable to reach the DataMind AI backend.",
+          : "Unable to reach the Qrynt backend.",
       );
       setState("error");
     }
@@ -52,6 +70,36 @@ export function HomePage() {
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
+
+  useEffect(() => {
+    const unsubscribe = onUnauthorized(() => {
+      setUser(null);
+    });
+
+    const token = getStoredToken();
+    if (!token) {
+      setAuthChecking(false);
+      return unsubscribe;
+    }
+
+    fetchCurrentUser()
+      .then((me) => setUser(me))
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecking(false));
+
+    return unsubscribe;
+  }, []);
+
+  const handleAuthenticated = (authenticatedUser: User) => {
+    setUser(authenticatedUser);
+    setActiveSection("dashboard");
+    setRefreshToken((prev) => prev + 1);
+  };
+
+  const handleLogout = () => {
+    logoutUser();
+    setUser(null);
+  };
 
   const handleImportComplete = (_result: UploadImportResponse) => {
     setRefreshToken((prev) => prev + 1);
@@ -63,19 +111,102 @@ export function HomePage() {
 
   const isHealthy = health?.status === "ok";
   const isDbConnected = health?.database.status === "connected";
+  const canWrite = user?.role === "admin" || user?.role === "analyst";
+  const isAdmin = user?.role === "admin";
+
+  if (authChecking) {
+    return (
+      <main className="container">
+        <section className="card">
+          <p className="status-text">Checking authentication session...</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="container">
+        <header className="hero">
+          <div className="hero-top">
+            <div>
+              <span className="badge">v0.8.0 &middot; Qrynt Analytics</span>
+              <h1>Qrynt</h1>
+              <p className="subtitle">
+                AI-powered data intelligence platform with secure role-based
+                access and PostgreSQL analytics.
+              </p>
+            </div>
+            <div className="health-strip" aria-live="polite">
+              <span
+                className={`pill ${
+                  state === "loading"
+                    ? "pill-warn"
+                    : isHealthy
+                      ? "pill-ok"
+                      : "pill-error"
+                }`}
+              >
+                API:{" "}
+                {state === "loading"
+                  ? "Checking"
+                  : isHealthy
+                    ? "Healthy"
+                    : "Down"}
+              </span>
+              <span
+                className={`pill ${
+                  state === "loading"
+                    ? "pill-warn"
+                    : isDbConnected
+                      ? "pill-ok"
+                      : "pill-error"
+                }`}
+              >
+                PostgreSQL:{" "}
+                {state === "loading"
+                  ? "Checking"
+                  : isDbConnected
+                    ? "Connected"
+                    : "Disconnected"}
+              </span>
+            </div>
+          </div>
+          {state === "error" && errorMessage && (
+            <div className="alert alert-error">
+              <strong>Backend unreachable:</strong> {errorMessage} (check{" "}
+              <code>{env.apiBaseUrl}</code>)
+            </div>
+          )}
+        </header>
+        <AuthPage onAuthenticated={handleAuthenticated} />
+      </main>
+    );
+  }
 
   return (
-    <main className="container">
-      <header className="hero">
-        <div className="hero-top">
-          <div>
-            <span className="badge">v0.6.0 &middot; AI Agent &amp; Tool Calling</span>
-            <h1>DataMind AI</h1>
-            <p className="subtitle">
-              Intelligent AI data analyst that discovers schemas and
-              relationships, generates &amp; validates read-only SQL, executes
-              safely, and explains results.
-            </p>
+    <div className="app-shell">
+      <Sidebar
+        user={user}
+        activeSection={activeSection}
+        mobileOpen={mobileNavOpen}
+        onSelectSection={setActiveSection}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        onLogout={handleLogout}
+      />
+
+      <div className="main-wrapper">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              &#9776; Menu
+            </button>
+            <h1 className="topbar-title">{SECTION_TITLES[activeSection]}</h1>
           </div>
 
           <div className="health-strip" aria-live="polite">
@@ -89,7 +220,12 @@ export function HomePage() {
               }`}
               title={`API: ${env.apiBaseUrl}/health`}
             >
-              API: {state === "loading" ? "Checking" : isHealthy ? "Healthy" : "Down"}
+              API:{" "}
+              {state === "loading"
+                ? "Checking"
+                : isHealthy
+                  ? "Healthy"
+                  : "Down"}
             </span>
             <span
               className={`pill ${
@@ -107,129 +243,79 @@ export function HomePage() {
                   ? "Connected"
                   : "Disconnected"}
             </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => void checkHealth()}
-              disabled={state === "loading"}
-            >
-              Refresh
-            </button>
           </div>
-        </div>
+        </header>
 
-        {state === "error" && errorMessage && (
-          <div className="alert alert-error">
-            <strong>Backend unreachable:</strong> {errorMessage} (check{" "}
-            <code>{env.apiBaseUrl}</code>)
-          </div>
-        )}
-      </header>
+        <main className="main-content">
+          {state === "error" && errorMessage && (
+            <div className="alert alert-error" style={{ marginBottom: "1rem" }}>
+              <strong>Backend unreachable:</strong> {errorMessage} (check{" "}
+              <code>{env.apiBaseUrl}</code>)
+            </div>
+          )}
 
-      <nav className="tabs" role="tablist" aria-label="Data ingestion workspace">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "analyst"}
-          className={`tab-btn ${activeTab === "analyst" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("analyst")}
-        >
-          AI Data Analyst
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "upload"}
-          className={`tab-btn ${activeTab === "upload" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("upload")}
-        >
-          Upload Files
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "databases"}
-          className={`tab-btn ${activeTab === "databases" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("databases")}
-        >
-          Database Connections
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "etl"}
-          className={`tab-btn ${activeTab === "etl" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("etl")}
-        >
-          Clean &amp; Transform (ETL)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "schema"}
-          className={`tab-btn ${activeTab === "schema" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("schema")}
-        >
-          Schema Explorer
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "text2sql"}
-          className={`tab-btn ${activeTab === "text2sql" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("text2sql")}
-        >
-          Ask AI (Text-to-SQL)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "datasets"}
-          className={`tab-btn ${activeTab === "datasets" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("datasets")}
-        >
-          Datasets
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "jobs"}
-          className={`tab-btn ${activeTab === "jobs" ? "tab-active" : ""}`}
-          onClick={() => setActiveTab("jobs")}
-        >
-          Import Status
-        </button>
-      </nav>
+          {activeSection === "dashboard" && (
+            <DashboardOverviewPanel
+              user={user}
+              refreshToken={refreshToken}
+              onNavigate={setActiveSection}
+            />
+          )}
 
-      <div className="tab-content">
-        {activeTab === "analyst" && (
-          <AiAnalystPanel refreshToken={refreshToken} />
-        )}
-        {activeTab === "upload" && (
-          <FileUploadPanel onImportComplete={handleImportComplete} />
-        )}
-        {activeTab === "databases" && (
-          <DatabaseConnectionPanel onImportComplete={handleImportComplete} />
-        )}
-        {activeTab === "etl" && (
-          <EtlStudioPanel
-            refreshToken={refreshToken}
-            onProcessComplete={handleEtlComplete}
-          />
-        )}
-        {activeTab === "schema" && (
-          <SchemaExplorerPanel refreshToken={refreshToken} />
-        )}
-        {activeTab === "text2sql" && (
-          <TextToSqlPanel refreshToken={refreshToken} />
-        )}
-        {activeTab === "datasets" && (
-          <DatasetsPanel refreshToken={refreshToken} />
-        )}
-        {activeTab === "jobs" && (
-          <ImportJobsPanel refreshToken={refreshToken} />
-        )}
+          {activeSection === "datasets" && (
+            <div className="panel-stack">
+              {canWrite && (
+                <FileUploadPanel onImportComplete={handleImportComplete} />
+              )}
+              <DatasetsPanel refreshToken={refreshToken} />
+            </div>
+          )}
+
+          {activeSection === "schema" && (
+            <SchemaExplorerPanel refreshToken={refreshToken} />
+          )}
+
+          {activeSection === "databases" && canWrite && (
+            <DatabaseConnectionPanel onImportComplete={handleImportComplete} />
+          )}
+
+          {activeSection === "analyst" && (
+            <AiAnalystPanel refreshToken={refreshToken} />
+          )}
+
+          {activeSection === "text2sql" && (
+            <TextToSqlPanel refreshToken={refreshToken} />
+          )}
+
+          {activeSection === "history" && (
+            <QueryHistoryPanel refreshToken={refreshToken} />
+          )}
+
+          {activeSection === "etl" && (
+            <div className="panel-stack">
+              {canWrite && (
+                <EtlStudioPanel
+                  refreshToken={refreshToken}
+                  onProcessComplete={handleEtlComplete}
+                />
+              )}
+              <ImportJobsPanel refreshToken={refreshToken} />
+            </div>
+          )}
+
+          {activeSection === "settings" && (
+            <SettingsPanel
+              user={user}
+              health={health}
+              onRefreshHealth={() => void checkHealth()}
+            />
+          )}
+
+          {activeSection === "users" && isAdmin && (
+            <UsersAdminPanel currentUserId={user.id} />
+          )}
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

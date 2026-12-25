@@ -73,6 +73,7 @@ class QueryHistoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    owner_id: str | None = None
     question: str
     generated_sql: str
     executed_sql: str | None = None

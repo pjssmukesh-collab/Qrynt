@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import DbSession
+from app.api.deps import AnalystOrAdminUser, AnyAuthenticatedUser, DbSession
 from app.schemas.schema_metadata import (
     SchemaAnalyzeRequest,
     SchemaOverviewResponse,
@@ -10,7 +10,11 @@ from app.schemas.schema_metadata import (
     SchemaTableResponse,
     SchemaTableUpdateRequest,
 )
-from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
+from app.services.exceptions import (
+    AccessDeniedError,
+    IngestionValidationError,
+    ResourceNotFoundError,
+)
 from app.services.schema_intelligence import (
     analyze_schemas,
     create_manual_relationship,
@@ -31,10 +35,11 @@ router = APIRouter(prefix="/schema", tags=["Schema Intelligence"])
 )
 def run_schema_analysis(
     db: DbSession,
+    current_user: AnalystOrAdminUser,
     request: SchemaAnalyzeRequest | None = None,
 ) -> SchemaOverviewResponse:
     try:
-        return analyze_schemas(db, request)
+        return analyze_schemas(db, request, current_user=current_user)
     except IngestionValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
@@ -47,8 +52,11 @@ def run_schema_analysis(
     summary="Get stored schema overview",
     description="Retrieve all analyzed tables, columns, and detected/confirmed relationships.",
 )
-def read_schema_overview(db: DbSession) -> SchemaOverviewResponse:
-    return get_schema_overview(db)
+def read_schema_overview(
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> SchemaOverviewResponse:
+    return get_schema_overview(db, current_user=current_user)
 
 
 @router.get(
@@ -56,13 +64,21 @@ def read_schema_overview(db: DbSession) -> SchemaOverviewResponse:
     response_model=SchemaTableResponse,
     summary="Get table schema details",
 )
-def read_schema_table(table_id: str, db: DbSession) -> SchemaTableResponse:
+def read_schema_table(
+    table_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> SchemaTableResponse:
     try:
-        table = get_schema_table(db, table_id)
+        table = get_schema_table(db, table_id, current_user=current_user)
         return SchemaTableResponse.model_validate(table)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
 
 
@@ -75,13 +91,20 @@ def patch_schema_table(
     table_id: str,
     payload: SchemaTableUpdateRequest,
     db: DbSession,
+    current_user: AnalystOrAdminUser,
 ) -> SchemaTableResponse:
     try:
-        table = update_schema_table(db, table_id, payload)
+        table = update_schema_table(
+            db, table_id, payload, current_user=current_user
+        )
         return SchemaTableResponse.model_validate(table)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
@@ -98,12 +121,17 @@ def patch_schema_table(
 def add_relationship(
     payload: SchemaRelationshipCreateRequest,
     db: DbSession,
+    current_user: AnalystOrAdminUser,
 ) -> SchemaRelationshipResponse:
     try:
-        return create_manual_relationship(db, payload)
+        return create_manual_relationship(db, payload, current_user=current_user)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
@@ -121,10 +149,17 @@ def review_relationship(
     relationship_id: str,
     payload: SchemaRelationshipUpdateRequest,
     db: DbSession,
+    current_user: AnalystOrAdminUser,
 ) -> SchemaRelationshipResponse:
     try:
-        return update_relationship_status(db, relationship_id, payload)
+        return update_relationship_status(
+            db, relationship_id, payload, current_user=current_user
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc

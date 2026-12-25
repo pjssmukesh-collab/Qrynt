@@ -1,6 +1,11 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import AppSettings, DbSession
+from app.api.deps import (
+    AnalystOrAdminUser,
+    AnyAuthenticatedUser,
+    AppSettings,
+    DbSession,
+)
 from app.schemas.etl import (
     DataQualitySummary,
     DatasetLineageResponse,
@@ -18,7 +23,11 @@ from app.services.etl_service import (
     list_etl_jobs,
     preview_dataset_etl,
 )
-from app.services.exceptions import IngestionValidationError, ResourceNotFoundError
+from app.services.exceptions import (
+    AccessDeniedError,
+    IngestionValidationError,
+    ResourceNotFoundError,
+)
 
 router = APIRouter(prefix="/etl", tags=["Data Processing & ETL"])
 
@@ -29,12 +38,20 @@ router = APIRouter(prefix="/etl", tags=["Data Processing & ETL"])
     summary="Inspect dataset data quality",
     description="Analyze missing values, duplicates, whitespace, and inferred column types using Pandas.",
 )
-def profile_dataset(dataset_id: str, db: DbSession) -> DataQualitySummary:
+def profile_dataset(
+    dataset_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> DataQualitySummary:
     try:
-        return get_dataset_quality_profile(db, dataset_id)
+        return get_dataset_quality_profile(db, dataset_id, current_user=current_user)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
@@ -52,12 +69,17 @@ def preview_etl(
     dataset_id: str,
     config: EtlTransformConfig,
     db: DbSession,
+    current_user: AnalystOrAdminUser,
 ) -> EtlPreviewResponse:
     try:
-        return preview_dataset_etl(db, dataset_id, config)
+        return preview_dataset_etl(db, dataset_id, config, current_user=current_user)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
@@ -77,12 +99,19 @@ def run_etl(
     config: EtlTransformConfig,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
 ) -> EtlExecuteResponse:
     try:
-        return execute_dataset_etl(db, dataset_id, config, settings)
+        return execute_dataset_etl(
+            db, dataset_id, config, settings, current_user=current_user
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
     except IngestionValidationError as exc:
         raise HTTPException(
@@ -96,12 +125,20 @@ def run_etl(
     summary="Get dataset version lineage",
     description="Return parent dataset, processed versions, and ETL job history.",
 )
-def dataset_lineage(dataset_id: str, db: DbSession) -> DatasetLineageResponse:
+def dataset_lineage(
+    dataset_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> DatasetLineageResponse:
     try:
-        return get_dataset_lineage(db, dataset_id)
+        return get_dataset_lineage(db, dataset_id, current_user=current_user)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc
 
 
@@ -112,9 +149,12 @@ def dataset_lineage(dataset_id: str, db: DbSession) -> DatasetLineageResponse:
 )
 def get_etl_jobs(
     db: DbSession,
+    current_user: AnyAuthenticatedUser,
     source_dataset_id: str | None = Query(default=None),
 ) -> EtlJobListResponse:
-    jobs = list_etl_jobs(db, source_dataset_id=source_dataset_id)
+    jobs = list_etl_jobs(
+        db, source_dataset_id=source_dataset_id, current_user=current_user
+    )
     return EtlJobListResponse(
         items=[EtlJobResponse.model_validate(job) for job in jobs],
         total=len(jobs),
@@ -126,11 +166,19 @@ def get_etl_jobs(
     response_model=EtlJobResponse,
     summary="Get ETL job details",
 )
-def get_etl_job_detail(job_id: str, db: DbSession) -> EtlJobResponse:
+def get_etl_job_detail(
+    job_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> EtlJobResponse:
     try:
-        job = get_etl_job(db, job_id)
+        job = get_etl_job(db, job_id, current_user=current_user)
         return EtlJobResponse.model_validate(job)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
         ) from exc

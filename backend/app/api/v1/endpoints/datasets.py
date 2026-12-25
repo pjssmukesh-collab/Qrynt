@@ -1,8 +1,15 @@
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
 
-from app.api.deps import AppSettings, DbSession
+from app.api.deps import (
+    AdminOnlyUser,
+    AnalystOrAdminUser,
+    AnyAuthenticatedUser,
+    AppSettings,
+    DbSession,
+)
 from app.schemas.ingestion import (
     DatasetListResponse,
+    DatasetOwnerUpdateRequest,
     DatasetPreviewResponse,
     DatasetResponse,
     ExcelSheetsResponse,
@@ -10,12 +17,14 @@ from app.schemas.ingestion import (
     UploadImportResponse,
 )
 from app.services.exceptions import (
+    AccessDeniedError,
     FileTooLargeError,
     IngestionValidationError,
     ResourceNotFoundError,
 )
 from app.services.file_parser import read_excel_sheet_names, validate_file_upload
 from app.services.ingestion_service import (
+    assign_dataset_owner,
     delete_dataset,
     get_dataset,
     get_dataset_preview,
@@ -34,6 +43,7 @@ router = APIRouter(prefix="/datasets", tags=["Datasets"])
 )
 async def inspect_excel_sheets(
     settings: AppSettings,
+    _user: AnalystOrAdminUser,
     file: UploadFile = File(...),
 ) -> ExcelSheetsResponse:
     filename = file.filename or ""
@@ -64,6 +74,7 @@ async def inspect_excel_sheets(
 async def upload_dataset(
     db: DbSession,
     settings: AppSettings,
+    current_user: AnalystOrAdminUser,
     file: UploadFile = File(...),
     dataset_name: str | None = Form(default=None),
     sheet_name: str | None = Form(default=None),
@@ -78,6 +89,7 @@ async def upload_dataset(
             settings=settings,
             dataset_name=dataset_name,
             sheet_name=sheet_name or None,
+            owner_id=current_user.id if current_user else None,
         )
         return UploadImportResponse(
             dataset=DatasetResponse.model_validate(dataset),
@@ -100,8 +112,11 @@ async def upload_dataset(
     response_model=DatasetListResponse,
     summary="List imported datasets",
 )
-def get_datasets(db: DbSession) -> DatasetListResponse:
-    items = list_datasets(db)
+def get_datasets(
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> DatasetListResponse:
+    items = list_datasets(db, current_user=current_user)
     return DatasetListResponse(
         items=[DatasetResponse.model_validate(item) for item in items],
         total=len(items),
@@ -113,13 +128,22 @@ def get_datasets(db: DbSession) -> DatasetListResponse:
     response_model=DatasetResponse,
     summary="Get dataset details",
 )
-def get_dataset_detail(dataset_id: str, db: DbSession) -> DatasetResponse:
+def get_dataset_detail(
+    dataset_id: str,
+    db: DbSession,
+    current_user: AnyAuthenticatedUser,
+) -> DatasetResponse:
     try:
-        dataset = get_dataset(db, dataset_id)
+        dataset = get_dataset(db, dataset_id, current_user=current_user)
         return DatasetResponse.model_validate(dataset)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
 
@@ -133,6 +157,7 @@ def preview_dataset(
     dataset_id: str,
     db: DbSession,
     settings: AppSettings,
+    current_user: AnyAuthenticatedUser,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> DatasetPreviewResponse:
@@ -143,10 +168,16 @@ def preview_dataset(
             limit=limit,
             offset=offset,
             settings=settings,
+            current_user=current_user,
         )
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
     except IngestionValidationError as exc:
@@ -156,17 +187,47 @@ def preview_dataset(
         ) from exc
 
 
+@router.patch(
+    "/{dataset_id}/owner",
+    response_model=DatasetResponse,
+    summary="Assign dataset owner (Admin only)",
+)
+def update_dataset_owner(
+    dataset_id: str,
+    payload: DatasetOwnerUpdateRequest,
+    db: DbSession,
+    _admin: AdminOnlyUser,
+) -> DatasetResponse:
+    try:
+        dataset = assign_dataset_owner(db, dataset_id, payload.owner_id)
+        return DatasetResponse.model_validate(dataset)
+    except ResourceNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
 @router.delete(
     "/{dataset_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete dataset",
 )
-def remove_dataset(dataset_id: str, db: DbSession) -> Response:
+def remove_dataset(
+    dataset_id: str,
+    db: DbSession,
+    current_user: AnalystOrAdminUser,
+) -> Response:
     try:
-        delete_dataset(db, dataset_id)
+        delete_dataset(db, dataset_id, current_user=current_user)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc

@@ -38,6 +38,7 @@ def text2sql_client():
         return Settings(
             MAX_UPLOAD_SIZE_MB=5,
             APP_ENV="test",
+            AUTH_REQUIRED=False,
             GEMINI_API_KEY="test-gemini-key",
             GOOGLE_CLOUD_PROJECT_ID="gen-lang-client-0772300586",
         )
@@ -222,7 +223,7 @@ def test_text2sql_generate_and_execute_end_to_end(
 
 def test_text2sql_missing_gemini_api_key(text2sql_client: TestClient) -> None:
     app.dependency_overrides[get_settings] = lambda: Settings(
-        APP_ENV="test", GEMINI_API_KEY=""
+        APP_ENV="test", AUTH_REQUIRED=False, GEMINI_API_KEY=""
     )
     # Upload one dataset so schema check passes and API key check triggers
     text2sql_client.post(
@@ -236,3 +237,58 @@ def test_text2sql_missing_gemini_api_key(text2sql_client: TestClient) -> None:
     )
     assert res.status_code == 503
     assert "GEMINI_API_KEY" in res.json()["detail"]
+
+
+def test_text2sql_blocks_internal_metadata_tables_and_uses_readonly_engine(
+    text2sql_client: TestClient, tmp_path
+) -> None:
+    # Upload one dataset so schema scope is populated
+    up = text2sql_client.post(
+        "/api/v1/datasets/upload",
+        files={"file": ("sales.csv", b"id,amount\n1,42.5\n", "text/csv")},
+        data={"dataset_name": "sales"},
+    )
+    assert up.status_code == 201
+    sales_table = up.json()["dataset"]["target_table_name"]
+
+    # Standalone /execute must reject internal metadata tables
+    for forbidden_table in ("data_sources", "query_history", "agent_sessions", "users"):
+        res = text2sql_client.post(
+            "/api/v1/text2sql/execute",
+            json={"sql": f"SELECT * FROM {forbidden_table}"},
+        )
+        assert res.status_code == 400
+        assert "Unsafe or invalid SQL rejected" in res.json()["detail"]
+
+    # Standalone /execute must reject nonexistent qualified columns
+    bad_col = text2sql_client.post(
+        "/api/v1/text2sql/execute",
+        json={"sql": f'SELECT s.missing_col FROM "{sales_table}" s'},
+    )
+    assert bad_col.status_code == 400
+    assert "missing_col" in bad_col.json()["detail"]
+
+    # Verify READONLY_DATABASE_URL executes against the dedicated read-only engine
+    ro_db_path = tmp_path / "readonly.db"
+    ro_engine = create_engine(f"sqlite:///{ro_db_path}")
+    with ro_engine.begin() as conn:
+        conn.exec_driver_sql(f'CREATE TABLE "{sales_table}" (id INTEGER, amount FLOAT)')
+        conn.exec_driver_sql(f'INSERT INTO "{sales_table}" (id, amount) VALUES (99, 777.0)')
+    ro_engine.dispose()
+
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        APP_ENV="test",
+        AUTH_REQUIRED=False,
+        READONLY_DATABASE_URL=f"sqlite:///{ro_db_path}",
+    )
+    ro_res = text2sql_client.post(
+        "/api/v1/text2sql/execute",
+        json={"sql": f'SELECT s.id, s.amount FROM "{sales_table}" s'},
+    )
+    assert ro_res.status_code == 200
+    assert ro_res.json()["rows"][0]["id"] == 99
+    assert ro_res.json()["rows"][0]["amount"] == 777.0
+
+    from app.db.session import dispose_readonly_engine
+
+    dispose_readonly_engine()

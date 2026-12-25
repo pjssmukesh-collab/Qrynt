@@ -9,6 +9,7 @@ from app.db.models.schema_metadata import (
     SchemaTable,
 )
 from app.db.models.text2sql import QueryHistory
+from app.db.models.user import User
 
 __all__ = [
     "AgentMessage",
@@ -21,4 +22,5 @@ __all__ = [
     "SchemaColumn",
     "SchemaRelationship",
     "SchemaTable",
+    "User",
 ]
