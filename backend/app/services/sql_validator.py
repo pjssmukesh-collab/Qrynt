@@ -119,3 +119,69 @@ def validate_read_only_sql(raw_sql: str) -> SqlValidationResult:
         normalized_sql=normalized,
         errors=errors,
     )
+
+
+_FROM_JOIN_TABLE_RE = re.compile(
+    r'\b(?:from|join)\s+(?:(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))\.)?(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))',
+    re.IGNORECASE,
+)
+_CTE_NAME_RE = re.compile(
+    r'(?:with|,)\s+(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))\s+as\s*\(',
+    re.IGNORECASE,
+)
+
+
+def extract_referenced_tables(sql: str) -> list[str]:
+    """Extract table names referenced in FROM/JOIN clauses, excluding CTE names."""
+    cte_names = {
+        (m.group(1) or m.group(2)).lower()
+        for m in _CTE_NAME_RE.finditer(sql)
+        if (m.group(1) or m.group(2))
+    }
+    tables: list[str] = []
+    for match in _FROM_JOIN_TABLE_RE.finditer(sql):
+        schema_part = match.group(1) or match.group(2)
+        table_part = match.group(3) or match.group(4)
+        if not table_part:
+            continue
+        if table_part.lower() in cte_names and not schema_part:
+            continue
+        qualified = f"{schema_part}.{table_part}" if schema_part else table_part
+        if qualified not in tables:
+            tables.append(qualified)
+    return tables
+
+
+def validate_sql_against_schema(
+    raw_sql: str,
+    allowed_tables: set[str] | None = None,
+) -> SqlValidationResult:
+    """Validate read-only SQL safety and optionally verify referenced table names."""
+    base = validate_read_only_sql(raw_sql)
+    if not base.is_valid:
+        return base
+
+    if not allowed_tables:
+        return base
+
+    allowed_lower = {t.lower() for t in allowed_tables}
+    # Also allow bare table name if schema-qualified name is in allowed_tables
+    allowed_bare = {t.split(".")[-1].lower() for t in allowed_tables}
+
+    referenced = extract_referenced_tables(base.normalized_sql)
+    unknown = [
+        tbl
+        for tbl in referenced
+        if tbl.lower() not in allowed_lower
+        and tbl.split(".")[-1].lower() not in allowed_bare
+    ]
+    if unknown:
+        return SqlValidationResult(
+            is_valid=False,
+            normalized_sql=base.normalized_sql,
+            errors=[
+                f"Unknown or unauthorized table reference(s): {', '.join(unknown)}."
+            ],
+        )
+
+    return base

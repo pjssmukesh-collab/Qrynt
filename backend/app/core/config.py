@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # Application metadata
     APP_NAME: str = "DataMind AI"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.5.0"
+    APP_VERSION: str = "0.6.0"
     DEBUG: bool = True
 
     # API settings
@@ -64,7 +64,7 @@ class Settings(BaseSettings):
         ).render_as_string(hide_password=False)
 
     # Data ingestion configuration
-    MAX_UPLOAD_SIZE_MB: int = 25
+    MAX_UPLOAD_SIZE_MB: int = 100
     INGESTION_SCHEMA: str = "ingested"
     PROCESSED_SCHEMA: str = "processed"
     PREVIEW_MAX_ROWS: int = 100
@@ -78,12 +78,14 @@ class Settings(BaseSettings):
         """Return maximum allowed upload size in bytes."""
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
-    # Gemini AI / Text-to-SQL configuration
+    # Gemini AI / Text-to-SQL & Agent configuration
     GOOGLE_CLOUD_PROJECT_ID: str = "gen-lang-client-0772300586"
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.5-flash"
     TEXT2SQL_MAX_ROWS: int = 200
     TEXT2SQL_TIMEOUT_SECONDS: int = 15
+    AGENT_MAX_STEPS: int = 8
+    AGENT_MAX_SQL_RETRIES: int = 2
 
 
 @lru_cache

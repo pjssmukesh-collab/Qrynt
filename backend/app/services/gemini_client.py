@@ -101,3 +101,122 @@ def generate_sql_with_gemini(
         raise GeminiGenerationError("Gemini API did not return a SQL query.")
 
     return sql, explanation
+
+
+def call_gemini_with_tools(
+    contents: list[dict[str, Any]],
+    system_instruction: str,
+    tool_declarations: list[dict[str, Any]],
+    settings: Settings,
+) -> dict[str, Any]:
+    """Call Gemini REST API with native functionDeclarations tool calling."""
+    api_key = (settings.GEMINI_API_KEY or "").strip()
+    if not api_key:
+        raise GeminiConfigurationError(
+            "GEMINI_API_KEY is not configured in backend/.env. "
+            "Add your Gemini API key to use the AI Data Analyst agent."
+        )
+
+    payload: dict[str, Any] = {
+        "system_instruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents,
+        "tools": [{"functionDeclarations": tool_declarations}],
+        "generationConfig": {"temperature": 0.1},
+    }
+
+    url = f"{_GEMINI_API_BASE}/{settings.GEMINI_MODEL}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+    }
+
+    try:
+        with httpx.Client(timeout=45.0) as client:
+            response = client.post(url, headers=headers, json=payload)
+    except httpx.HTTPError as exc:
+        logger.warning("Gemini tool-calling network error: %s", exc)
+        raise GeminiGenerationError(
+            f"Unable to reach Gemini API: {exc}"
+        ) from exc
+
+    if response.status_code >= 400:
+        detail = response.text[:300]
+        logger.warning(
+            "Gemini tool-calling returned status %s: %s", response.status_code, detail
+        )
+        raise GeminiGenerationError(
+            f"Gemini API error ({response.status_code}): check GEMINI_API_KEY and model '{settings.GEMINI_MODEL}'."
+        )
+
+    try:
+        body = response.json()
+        return body["candidates"][0]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        logger.warning("Unexpected Gemini tool-calling response: %s", exc)
+        raise GeminiGenerationError(
+            "Gemini API returned an unexpected response format."
+        ) from exc
+
+
+def explain_query_results_with_gemini(
+    question: str,
+    sql: str,
+    columns: list[str],
+    rows: list[dict[str, Any]],
+    row_count: int,
+    truncated: bool,
+    settings: Settings,
+    conversation_context: str = "",
+) -> str:
+    """Use Gemini to summarize SQL query results in clear, human-friendly language."""
+    api_key = (settings.GEMINI_API_KEY or "").strip()
+    if not api_key:
+        raise GeminiConfigurationError(
+            "GEMINI_API_KEY is not configured in backend/.env."
+        )
+
+    sample_rows = rows[:20]
+    prompt = (
+        "You are Qrynt, an intelligent AI data analyst. "
+        "Explain the SQL query results below in clear, concise, non-technical language "
+        "that directly answers the user's question. Mention key numbers, top items, or "
+        "empty results accurately without inventing data.\n\n"
+    )
+    if conversation_context:
+        prompt += f"Recent Conversation:\n{conversation_context}\n\n"
+    prompt += (
+        f"User Question: {question}\n"
+        f"Executed SQL: {sql}\n"
+        f"Returned Columns: {columns}\n"
+        f"Total Returned Rows: {row_count} (truncated={truncated})\n"
+        f"Rows (up to 20): {json.dumps(sample_rows, default=str)}"
+    )
+
+    payload: dict[str, Any] = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.2},
+    }
+
+    url = f"{_GEMINI_API_BASE}/{settings.GEMINI_MODEL}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+    }
+
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            response = client.post(url, headers=headers, json=payload)
+        if response.status_code >= 400:
+            raise GeminiGenerationError(
+                f"Gemini API error ({response.status_code}) while explaining results."
+            )
+        body = response.json()
+        return str(body["candidates"][0]["content"]["parts"][0]["text"]).strip()
+    except GeminiGenerationError:
+        raise
+    except Exception as exc:
+        logger.warning("Failed to explain results with Gemini: %s", exc)
+        return (
+            f"Query executed successfully and returned {row_count} row(s) "
+            f"across columns: {', '.join(columns)}."
+        )

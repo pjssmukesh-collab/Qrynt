@@ -75,12 +75,29 @@ def read_excel_sheet_names(content: bytes, filename: str) -> list[str]:
     return sheets
 
 
+def _detect_csv_header_row(text: str) -> int | None:
+    """Detect the 0-based header row index when a CSV has a metadata preamble (e.g. NASA POWER)."""
+    lines = text.splitlines()
+    for idx, line in enumerate(lines[:100]):
+        if line.strip().upper() == "-END HEADER-":
+            for next_idx in range(idx + 1, min(idx + 10, len(lines))):
+                if lines[next_idx].strip():
+                    return next_idx
+
+    # Fallback: find the first line where >=3 comma-separated fields repeat consistently
+    for idx in range(min(50, len(lines) - 1)):
+        cols_here = len(lines[idx].split(","))
+        cols_next = len(lines[idx + 1].split(","))
+        if cols_here >= 2 and cols_here == cols_next:
+            return idx if idx > 0 else None
+    return None
+
+
 def _parse_csv(content: bytes, filename: str) -> pd.DataFrame:
     last_error: Exception | None = None
     for encoding in ("utf-8-sig", "utf-8", "latin-1"):
         try:
-            df = pd.read_csv(BytesIO(content), encoding=encoding)
-            return df
+            return pd.read_csv(BytesIO(content), encoding=encoding)
         except UnicodeDecodeError as exc:
             last_error = exc
             continue
@@ -89,9 +106,21 @@ def _parse_csv(content: bytes, filename: str) -> pd.DataFrame:
                 f"CSV file '{filename}' contains no readable data or headers."
             ) from exc
         except ParserError as exc:
-            raise IngestionValidationError(
-                f"CSV file '{filename}' could not be parsed due to malformed formatting: {exc}"
-            ) from exc
+            # Retry with preamble-header detection or delimiter sniffing
+            try:
+                decoded = content.decode(encoding)
+                skip_rows = _detect_csv_header_row(decoded)
+                if skip_rows is not None:
+                    return pd.read_csv(
+                        BytesIO(content), encoding=encoding, skiprows=skip_rows
+                    )
+                return pd.read_csv(
+                    BytesIO(content), encoding=encoding, sep=None, engine="python"
+                )
+            except Exception:
+                raise IngestionValidationError(
+                    f"CSV file '{filename}' could not be parsed due to malformed formatting: {exc}"
+                ) from exc
         except Exception as exc:
             raise IngestionValidationError(
                 f"Failed to read CSV file '{filename}': {exc}"

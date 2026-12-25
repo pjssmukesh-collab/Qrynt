@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AiAnalystPanel } from "../components/AiAnalystPanel";
 import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
 import { DatasetsPanel } from "../components/DatasetsPanel";
 import { EtlStudioPanel } from "../components/EtlStudioPanel";
@@ -14,6 +15,7 @@ import type { UploadImportResponse } from "../types/ingestion";
 
 type LoadState = "loading" | "ready" | "error";
 type ActiveTab =
+  | "analyst"
   | "upload"
   | "databases"
   | "etl"
@@ -26,7 +28,7 @@ export function HomePage() {
   const [state, setState] = useState<LoadState>("loading");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("upload");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("analyst");
   const [refreshToken, setRefreshToken] = useState(0);
 
   const checkHealth = useCallback(async () => {
@@ -67,11 +69,12 @@ export function HomePage() {
       <header className="hero">
         <div className="hero-top">
           <div>
-            <span className="badge">v0.5.0 &middot; AI-Powered Text-to-SQL</span>
+            <span className="badge">v0.6.0 &middot; AI Agent &amp; Tool Calling</span>
             <h1>DataMind AI</h1>
             <p className="subtitle">
-              Import datasets, clean and analyze schemas, and ask natural-language
-              questions translated into safe read-only SQL via Gemini.
+              Intelligent AI data analyst that discovers schemas and
+              relationships, generates &amp; validates read-only SQL, executes
+              safely, and explains results.
             </p>
           </div>
 
@@ -124,6 +127,15 @@ export function HomePage() {
       </header>
 
       <nav className="tabs" role="tablist" aria-label="Data ingestion workspace">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "analyst"}
+          className={`tab-btn ${activeTab === "analyst" ? "tab-active" : ""}`}
+          onClick={() => setActiveTab("analyst")}
+        >
+          AI Data Analyst
+        </button>
         <button
           type="button"
           role="tab"
@@ -190,6 +202,9 @@ export function HomePage() {
       </nav>
 
       <div className="tab-content">
+        {activeTab === "analyst" && (
+          <AiAnalystPanel refreshToken={refreshToken} />
+        )}
         {activeTab === "upload" && (
           <FileUploadPanel onImportComplete={handleImportComplete} />
         )}

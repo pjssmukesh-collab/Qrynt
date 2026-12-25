@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    agent,
     data_sources,
     datasets,
     etl,
@@ -18,5 +19,6 @@ api_router.include_router(import_jobs.router)
 api_router.include_router(etl.router)
 api_router.include_router(schema.router)
 api_router.include_router(text2sql.router)
+api_router.include_router(agent.router)
 
-# Future v1 routers (e.g. agents, analytics) will be registered here.
+# Future v1 routers (e.g. analytics, dashboards) will be registered here.

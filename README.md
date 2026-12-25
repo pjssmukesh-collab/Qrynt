@@ -1,5 +1,14 @@
 # Qrynt
 
+**v0.6.0 – AI Agent & Tool Calling** for Qrynt (DataMind AI), structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+
+## What's New in v0.6.0
+
+- **Tool-Calling AI Data Analyst**: Autonomous agent workflow powered by Gemini function calling with dedicated tools for relevant schema retrieval (`retrieve_relevant_schema`), relationship discovery (`discover_relationships`), SQL generation (`generate_sql`), strict read-only SQL validation (`validate_sql`), and safe query execution (`execute_sql`).
+- **Context-Aware Follow-Ups & Review Mode**: Maintains multi-turn conversation sessions (`agent_sessions`, `agent_messages`) for follow-up questions, supports self-correction retries on SQL errors, offers optional SQL review before execution, and explains query results in plain language.
+
+## What's Included from v0.5.0
+
 **AI-Powered Text-to-SQL** for DataMind AI, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
 - **Gemini Text-to-SQL**: Translates natural-language questions into SQL using your discovered schemas, column metadata, and table relationships (`GEMINI_API_KEY` configured in `backend/.env`, never exposed to the frontend).

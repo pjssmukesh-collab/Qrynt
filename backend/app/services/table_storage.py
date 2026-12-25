@@ -132,22 +132,24 @@ def create_and_populate_table(
 
     target_table = Table(table_name, metadata, *columns, schema=effective_schema)
 
-    records: list[dict[str, Any]] = []
-    for row_tuple in df.itertuples(index=False, name=None):
-        record = {
-            safe_name: _to_db_value(val, is_datetime=is_dt)
-            for safe_name, val, is_dt in zip(sanitized_names, row_tuple, datetime_flags)
-        }
-        records.append(record)
-
+    total_rows = len(df)
     with engine.begin() as conn:
         target_table.create(bind=conn, checkfirst=False)
-        for start in range(0, len(records), chunk_size):
-            batch = records[start : start + chunk_size]
+        for start in range(0, total_rows, chunk_size):
+            chunk_df = df.iloc[start : start + chunk_size]
+            batch = [
+                {
+                    safe_name: _to_db_value(val, is_datetime=is_dt)
+                    for safe_name, val, is_dt in zip(
+                        sanitized_names, row_tuple, datetime_flags
+                    )
+                }
+                for row_tuple in chunk_df.itertuples(index=False, name=None)
+            ]
             if batch:
                 conn.execute(insert(target_table), batch)
 
-    return len(records), columns_meta
+    return total_rows, columns_meta
 
 
 def fetch_table_preview(

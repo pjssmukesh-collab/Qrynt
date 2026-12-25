@@ -279,3 +279,23 @@ def test_data_source_validation_errors(test_client: TestClient) -> None:
     assert test_client.get("/api/v1/data-sources/nonexistent-id").status_code == 404
     assert test_client.get("/api/v1/datasets/nonexistent-id").status_code == 404
     assert test_client.get("/api/v1/import-jobs/nonexistent-id").status_code == 404
+
+
+def test_upload_csv_with_metadata_preamble(test_client: TestClient) -> None:
+    nasa_power_like_csv = (
+        b"-BEGIN HEADER-\n"
+        b"NASA/POWER CERES/MERRA2 Native Resolution Daily Data\n"
+        b"Dates (month/day/year): 01/01/2015 through 12/31/2015\n"
+        b"-END HEADER-\n"
+        b"LAT,LON,YEAR,DOY,T2M\n"
+        b"12.5,77.5,2015,1,24.1\n"
+        b"12.5,77.5,2015,2,24.8\n"
+    )
+    res = test_client.post(
+        "/api/v1/datasets/upload",
+        files={"file": ("POWER_Regional_Daily.csv", nasa_power_like_csv, "text/csv")},
+    )
+    assert res.status_code == 201
+    ds = res.json()["dataset"]
+    assert ds["row_count"] == 2
+    assert ds["column_count"] == 5

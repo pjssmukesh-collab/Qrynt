@@ -545,3 +545,73 @@ code {
   outline-offset: 1px;
   border-color: var(--accent);
 }
+
+
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.chat-bubble {
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border);
+}
+
+.chat-user {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.chat-assistant {
+  background: var(--surface-alt);
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.45rem;
+}
+
+.chat-content {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+}
+
+.tool-trace {
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.tool-trace summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.tool-trace-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sql-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.sql-pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
