@@ -12,9 +12,13 @@ import type { Dataset } from "../types/ingestion";
 
 interface AiAnalystPanelProps {
   refreshToken: number;
+  canWrite?: boolean;
 }
 
-export function AiAnalystPanel({ refreshToken }: AiAnalystPanelProps) {
+export function AiAnalystPanel({
+  refreshToken,
+  canWrite = true,
+}: AiAnalystPanelProps) {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [selectedDatasetId, setSelectedDatasetId] = useState("");
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
@@ -221,7 +225,7 @@ export function AiAnalystPanel({ refreshToken }: AiAnalystPanelProps) {
             />
             Review generated SQL before execution
           </label>
-          {activeSessionId && (
+          {activeSessionId && canWrite && (
             <button
               type="button"
               className="btn btn-danger btn-sm"

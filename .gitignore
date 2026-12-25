@@ -11,6 +11,7 @@ __pycache__/
 venv/
 .pytest_cache/
 *.egg-info/
+backend/evaluation_reports/
 
 # Node / Frontend
 node_modules/

@@ -1,23 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
+import { fetchUsers } from "../services/authService";
 import {
+  assignDatasetOwner,
   deleteDataset,
   fetchDatasetPreview,
   fetchDatasets,
 } from "../services/ingestionService";
+import type { User } from "../types/auth";
 import type { Dataset, DatasetPreview } from "../types/ingestion";
 
 interface DatasetsPanelProps {
   refreshToken: number;
+  canWrite?: boolean;
+  isAdmin?: boolean;
 }
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString();
 }
 
-export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
+export function DatasetsPanel({
+  refreshToken,
+  canWrite = true,
+  isAdmin = false,
+}: DatasetsPanelProps) {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
   const [preview, setPreview] = useState<DatasetPreview | null>(null);
@@ -27,8 +39,14 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchDatasets();
-      setDatasets(res.items);
+      const [dsRes, usersRes] = await Promise.all([
+        fetchDatasets(),
+        isAdmin ? fetchUsers() : Promise.resolve(null),
+      ]);
+      setDatasets(dsRes.items);
+      if (usersRes) {
+        setUsers(usersRes.items);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load imported datasets.",
@@ -36,7 +54,7 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     void loadDatasets();
@@ -60,12 +78,15 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
   };
 
   const handleDelete = async (dataset: Dataset) => {
+    setError(null);
+    setNotice(null);
     try {
       await deleteDataset(dataset.id);
       if (selectedDataset?.id === dataset.id) {
         setSelectedDataset(null);
         setPreview(null);
       }
+      setNotice(`Deleted dataset "${dataset.name}".`);
       await loadDatasets();
     } catch (err) {
       setError(
@@ -74,19 +95,55 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
     }
   };
 
+  const handleAssignOwner = async (dataset: Dataset, ownerId: string) => {
+    if (!ownerId) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await assignDatasetOwner(dataset.id, ownerId);
+      setNotice(`Updated owner for "${dataset.name}".`);
+      await loadDatasets();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to assign dataset owner.",
+      );
+    }
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredDatasets = q
+    ? datasets.filter(
+        (ds) =>
+          ds.name.toLowerCase().includes(q) ||
+          (ds.original_filename ?? "").toLowerCase().includes(q) ||
+          ds.source_type.toLowerCase().includes(q) ||
+          ds.target_table_name.toLowerCase().includes(q),
+      )
+    : datasets;
+
   return (
     <div className="panel-stack">
       <section className="card" aria-labelledby="datasets-heading">
         <div className="card-header">
           <h2 id="datasets-heading">Imported Datasets</h2>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => void loadDatasets()}
-            disabled={loading}
-          >
-            {loading ? "Loading..." : "Refresh"}
-          </button>
+          <div className="table-actions">
+            <input
+              type="search"
+              className="inline-select"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search datasets..."
+              aria-label="Search datasets"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void loadDatasets()}
+              disabled={loading}
+            >
+              {loading ? "Loading..." : "Refresh"}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -95,12 +152,19 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
           </div>
         )}
 
+        {notice && (
+          <div className="alert alert-ok" role="status">
+            {notice}
+          </div>
+        )}
+
         {loading && datasets.length === 0 ? (
           <p className="status-text">Loading datasets...</p>
-        ) : datasets.length === 0 ? (
+        ) : filteredDatasets.length === 0 ? (
           <p className="status-text">
-            No datasets imported yet. Upload a CSV/Excel file or import a table
-            from a database connection.
+            {datasets.length === 0
+              ? "No datasets imported yet. Upload a CSV/Excel file or import a table from a database connection."
+              : "No datasets match your search."}
           </p>
         ) : (
           <div className="table-wrap">
@@ -112,12 +176,13 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
                   <th>PostgreSQL Table</th>
                   <th>Rows / Cols</th>
                   <th>Status</th>
+                  {isAdmin && <th>Owner</th>}
                   <th>Imported At</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {datasets.map((ds) => (
+                {filteredDatasets.map((ds) => (
                   <tr key={ds.id}>
                     <td>
                       <strong>{ds.name}</strong>
@@ -165,6 +230,27 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
                         {ds.status}
                       </span>
                     </td>
+                    {isAdmin && (
+                      <td>
+                        <select
+                          className="inline-select"
+                          value={ds.owner_id ?? ""}
+                          onChange={(e) =>
+                            void handleAssignOwner(ds, e.target.value)
+                          }
+                          aria-label={`Assign owner for ${ds.name}`}
+                        >
+                          <option value="" disabled>
+                            Unowned
+                          </option>
+                          {users.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.email} ({u.role})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
                     <td className="meta">{formatDate(ds.created_at)}</td>
                     <td>
                       <div className="table-actions">
@@ -176,13 +262,15 @@ export function DatasetsPanel({ refreshToken }: DatasetsPanelProps) {
                         >
                           Preview
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => void handleDelete(ds)}
-                        >
-                          Delete
-                        </button>
+                        {canWrite && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => void handleDelete(ds)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

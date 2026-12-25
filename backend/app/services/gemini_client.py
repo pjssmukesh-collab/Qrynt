@@ -35,7 +35,7 @@ def generate_sql_with_gemini(
         )
 
     system_instruction = (
-        f"You are an expert {dialect.upper()} SQL assistant for DataMind AI.\n"
+        f"You are an expert {dialect.upper()} SQL assistant for Qrynt.\n"
         "Generate a single, accurate, read-only SELECT query that answers the user's question "
         "using ONLY the tables, columns, and relationships provided in the schema below.\n"
         "Rules:\n"

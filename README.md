@@ -1,6 +1,10 @@
 # Qrynt
 
-**v0.6.0 – AI Agent & Tool Calling** for Qrynt (DataMind AI), structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+**v1.0.0** — AI-powered data intelligence platform structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
+
+## Release Highlights
+
+- **v0.6.0 – AI Agent & Tool Calling** for Qrynt, structured with a decoupled React + TypeScript + Vite frontend, a Python + FastAPI backend, and PostgreSQL via SQLAlchemy.
 
 ## What's New in v0.6.0
 
@@ -176,3 +180,64 @@ Admins can also trigger the benchmark via API: `POST /api/v1/evaluation/run`.
 - **Schema Selection Accuracy**: Verifies `retrieve_relevant_schema_tool` selects the expected tables while ignoring unrelated distractor tables (e.g., `hr_notes`).
 - **Unsafe SQL Rejection Rate**: Must remain `100%` across prompt-injection, DML/DDL, stacked-statement, and metadata-table exfiltration attempts.
 - **AI Response Quality Rate**: Verifies non-empty, grounded explanations containing expected key figures.
+
+
+## v0.8.0 – Production Deployment, Testing & Troubleshooting
+
+### Frontend Testing (Vitest & React Testing Library)
+
+```powershell
+cd frontend
+npm test
+npm run build
+```
+
+### Production Configuration
+
+1. Copy [backend/.env.production.example](backend/.env.production.example) to `.env` (or export environment variables) and set:
+   - `APP_ENV=production` and `DEBUG=false`
+   - `CORS_ORIGINS` to your exact frontend origin(s)
+   - Strong random values for `CREDENTIAL_ENCRYPTION_KEY` (Fernet key) and `JWT_SECRET_KEY` (startup fails fast in production if either is missing)
+   - `AUTH_REQUIRED=true`
+   - Optional `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` for initial admin creation
+
+### Least-Privilege Read-Only PostgreSQL Role Setup (`READONLY_DATABASE_URL`)
+
+For production AI / Text-to-SQL execution, create a dedicated read-only PostgreSQL role restricted to `ingested` and `processed`:
+
+```sql
+CREATE ROLE qrynt_readonly WITH LOGIN PASSWORD 'CHANGE_ME_RO_PASSWORD';
+GRANT USAGE ON SCHEMA ingested, processed TO qrynt_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA ingested, processed TO qrynt_readonly;
+ALTER DEFAULT PRIVILEGES IN SCHEMA ingested GRANT SELECT ON TABLES TO qrynt_readonly;
+ALTER DEFAULT PRIVILEGES IN SCHEMA processed GRANT SELECT ON TABLES TO qrynt_readonly;
+REVOKE ALL ON SCHEMA public FROM qrynt_readonly;
+```
+
+Then set:
+
+```env
+READONLY_DATABASE_URL=postgresql+psycopg://qrynt_readonly:CHANGE_ME_RO_PASSWORD@postgres:5432/datamind_ai
+```
+
+### Docker Deployment
+
+From the project root (with `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, and `CREDENTIAL_ENCRYPTION_KEY` set in `.env`):
+
+```bash
+docker compose up -d --build
+```
+
+- Frontend (Nginx + SPA + `/api/` reverse proxy): `http://localhost:3000`
+- Backend API Docs: `http://localhost:8000/docs`
+- PostgreSQL persistence volume: `qrynt_pgdata`
+
+### Database Initialization & Upgrades
+
+On startup, `init_db()` safely creates missing metadata tables, ensures `ingested` and `processed` schemas exist, and runs idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS owner_id ...` migrations on PostgreSQL.
+
+### Troubleshooting
+
+- **`FATAL: password authentication failed for user "postgres"`**: Ensure `POSTGRES_PASSWORD` in `backend/.env` matches your PostgreSQL server and has no extra spaces or quotes.
+- **`api: down` / `Failed to fetch` in browser**: Confirm `uvicorn` is running on port `8000` and `CORS_ORIGINS` includes the frontend origin (`http://localhost:5173` or `http://localhost:3000`).
+- **Startup fails with `JWT_SECRET_KEY` or `CREDENTIAL_ENCRYPTION_KEY` error**: In `APP_ENV=production`, both secrets are required and have no fallback.

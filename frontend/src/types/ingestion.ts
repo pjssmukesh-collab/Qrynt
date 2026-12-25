@@ -20,6 +20,7 @@ export interface ColumnMetadata {
 
 export interface Dataset {
   id: string;
+  owner_id?: string | null;
   name: string;
   source_type: SourceType;
   original_filename: string | null;

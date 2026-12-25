@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     )
 
     # Application metadata
-    APP_NAME: str = "DataMind AI"
+    APP_NAME: str = "Qrynt"
     APP_ENV: str = "development"
-    APP_VERSION: str = "0.7.0"
+    APP_VERSION: str = "1.0.0"
     DEBUG: bool = True
 
     # API settings

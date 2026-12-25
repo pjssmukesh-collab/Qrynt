@@ -47,6 +47,24 @@ def _ensure_ownership_columns(bind_engine: Engine) -> None:
                     f'ON "{table_name}" (owner_id)'
                 )
             )
+        conn.execute(
+            text(
+                'ALTER TABLE "datasets" '
+                'ADD COLUMN IF NOT EXISTS parent_dataset_id VARCHAR(36) REFERENCES datasets(id) ON DELETE SET NULL'
+            )
+        )
+        conn.execute(
+            text(
+                'ALTER TABLE "datasets" '
+                "ADD COLUMN IF NOT EXISTS dataset_kind VARCHAR(32) NOT NULL DEFAULT 'raw'"
+            )
+        )
+        conn.execute(
+            text(
+                'ALTER TABLE "datasets" '
+                'ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1'
+            )
+        )
 
 
 def init_db(bind_engine: Engine | None = None) -> None:

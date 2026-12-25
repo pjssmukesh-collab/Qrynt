@@ -1,1 +1,1 @@
-"""DataMind AI Backend Package."""
+"""Qrynt Backend Package."""

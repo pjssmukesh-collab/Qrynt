@@ -12,10 +12,12 @@ import type {
 
 interface SchemaExplorerPanelProps {
   refreshToken: number;
+  canWrite?: boolean;
 }
 
 export function SchemaExplorerPanel({
   refreshToken,
+  canWrite = true,
 }: SchemaExplorerPanelProps) {
   const [overview, setOverview] = useState<SchemaOverview | null>(null);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
@@ -96,14 +98,16 @@ export function SchemaExplorerPanel({
               and cross-table relationships stored in PostgreSQL.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => void handleAnalyze()}
-            disabled={analyzing}
-          >
-            {analyzing ? "Analyzing..." : "Analyze Imported Schemas"}
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleAnalyze()}
+              disabled={analyzing}
+            >
+              {analyzing ? "Analyzing..." : "Analyze Imported Schemas"}
+            </button>
+          )}
         </div>
 
         {error && (
@@ -310,7 +314,7 @@ export function SchemaExplorerPanel({
                   <th>Type</th>
                   <th>Method &amp; Confidence</th>
                   <th>Status</th>
-                  <th>Review</th>
+                  {canWrite && <th>Review</th>}
                 </tr>
               </thead>
               <tbody>
@@ -346,30 +350,32 @@ export function SchemaExplorerPanel({
                         {rel.status}
                       </span>
                     </td>
-                    <td>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() =>
-                            void handleReviewRelationship(rel.id, "confirmed")
-                          }
-                          disabled={rel.status === "confirmed"}
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() =>
-                            void handleReviewRelationship(rel.id, "rejected")
-                          }
-                          disabled={rel.status === "rejected"}
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </td>
+                    {canWrite && (
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() =>
+                              void handleReviewRelationship(rel.id, "confirmed")
+                            }
+                            disabled={rel.status === "confirmed"}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              void handleReviewRelationship(rel.id, "rejected")
+                            }
+                            disabled={rel.status === "rejected"}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

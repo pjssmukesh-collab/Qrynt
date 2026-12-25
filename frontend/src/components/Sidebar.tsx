@@ -67,7 +67,7 @@ export function Sidebar({
         <div className="sidebar-brand">
           <div>
             <div className="brand-title">Qrynt</div>
-            <div className="brand-subtitle">v0.8.0 &middot; Analytics</div>
+            <div className="brand-subtitle">v1.0.0 &middot; Analytics</div>
           </div>
           <button
             type="button"

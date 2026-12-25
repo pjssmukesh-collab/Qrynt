@@ -148,3 +148,15 @@ export async function fetchImportJob(jobId: string): Promise<ImportJob> {
   const { data } = await apiRequest<ImportJob>(`/import-jobs/${jobId}`);
   return data;
 }
+
+
+export async function assignDatasetOwner(
+  datasetId: string,
+  ownerId: string,
+): Promise<Dataset> {
+  const { data } = await apiRequest<Dataset>(`/datasets/${datasetId}/owner`, {
+    method: "PATCH",
+    body: JSON.stringify({ owner_id: ownerId }),
+  });
+  return data;
+}

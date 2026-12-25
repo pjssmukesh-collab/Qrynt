@@ -4,6 +4,7 @@ import { AuthPage } from "../components/AuthPage";
 import { DashboardOverviewPanel } from "../components/DashboardOverviewPanel";
 import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
 import { DatasetsPanel } from "../components/DatasetsPanel";
+import { EtlJobsListPanel } from "../components/EtlJobsListPanel";
 import { EtlStudioPanel } from "../components/EtlStudioPanel";
 import { FileUploadPanel } from "../components/FileUploadPanel";
 import { ImportJobsPanel } from "../components/ImportJobsPanel";
@@ -130,7 +131,7 @@ export function HomePage() {
         <header className="hero">
           <div className="hero-top">
             <div>
-              <span className="badge">v0.8.0 &middot; Qrynt Analytics</span>
+              <span className="badge">v1.0.0 &middot; Qrynt Analytics</span>
               <h1>Qrynt</h1>
               <p className="subtitle">
                 AI-powered data intelligence platform with secure role-based
@@ -267,12 +268,19 @@ export function HomePage() {
               {canWrite && (
                 <FileUploadPanel onImportComplete={handleImportComplete} />
               )}
-              <DatasetsPanel refreshToken={refreshToken} />
+              <DatasetsPanel
+                refreshToken={refreshToken}
+                canWrite={canWrite}
+                isAdmin={isAdmin}
+              />
             </div>
           )}
 
           {activeSection === "schema" && (
-            <SchemaExplorerPanel refreshToken={refreshToken} />
+            <SchemaExplorerPanel
+              refreshToken={refreshToken}
+              canWrite={canWrite}
+            />
           )}
 
           {activeSection === "databases" && canWrite && (
@@ -280,7 +288,7 @@ export function HomePage() {
           )}
 
           {activeSection === "analyst" && (
-            <AiAnalystPanel refreshToken={refreshToken} />
+            <AiAnalystPanel refreshToken={refreshToken} canWrite={canWrite} />
           )}
 
           {activeSection === "text2sql" && (
@@ -299,6 +307,7 @@ export function HomePage() {
                   onProcessComplete={handleEtlComplete}
                 />
               )}
+              <EtlJobsListPanel refreshToken={refreshToken} />
               <ImportJobsPanel refreshToken={refreshToken} />
             </div>
           )}
