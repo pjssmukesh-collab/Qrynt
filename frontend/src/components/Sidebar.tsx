@@ -1,4 +1,5 @@
 import type { User } from "../types/auth";
+import { BrandLogo } from "./ui/BrandLogo";
 
 export type NavSection =
   | "dashboard"
@@ -65,10 +66,7 @@ export function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="sidebar-brand">
-          <div>
-            <div className="brand-title">Qrynt</div>
-            <div className="brand-subtitle">v1.0.0 &middot; Analytics</div>
-          </div>
+          <BrandLogo size="sm" tone="light" showTagline />
           <button
             type="button"
             className="btn btn-secondary btn-sm mobile-close-btn"

@@ -94,11 +94,11 @@ describe("AuthPage interactions and error handling", () => {
 
     render(<AuthPage onAuthenticated={vi.fn()} />);
 
-    expect(screen.getByText("Sign In to Qrynt")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Need an account? Register"));
-    expect(screen.getByText("Create a Qrynt Account")).toBeInTheDocument();
+    expect(screen.getByText("Welcome Back")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(screen.getByText("Create Your Account")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Have an account? Sign In"));
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
     fireEvent.change(screen.getByPlaceholderText("analyst@company.com"), {
       target: { value: "bad@qrynt.io" },
     });

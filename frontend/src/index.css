@@ -1,27 +1,27 @@
 :root {
-  color-scheme: dark;
-  --bg: #0b1020;
-  --surface: #131a2e;
-  --surface-alt: #1a233d;
-  --border: #263253;
-  --text: #e8edf7;
-  --text-muted: #9aa7c7;
-  --accent: #6366f1;
-  --accent-hover: #818cf8;
+  color-scheme: light;
+  --bg: var(--q-bg-subtle, #f8fafc);
+  --surface: var(--q-bg-light, #ffffff);
+  --surface-alt: var(--q-bg-muted, #f1f5f9);
+  --border: var(--q-border-light, #e2e8f0);
+  --text: var(--q-text-primary, #0f172a);
+  --text-muted: var(--q-text-secondary, #475569);
+  --accent: var(--q-indigo-600, #4f46e5);
+  --accent-hover: #4338ca;
   --danger: #dc2626;
-  --danger-hover: #ef4444;
-  --ok-bg: rgba(16, 185, 129, 0.12);
-  --ok-border: rgba(16, 185, 129, 0.45);
-  --ok-text: #6ee7b7;
-  --warn-bg: rgba(245, 158, 11, 0.12);
-  --warn-border: rgba(245, 158, 11, 0.45);
-  --warn-text: #fcd34d;
-  --err-bg: rgba(239, 68, 68, 0.12);
-  --err-border: rgba(239, 68, 68, 0.45);
-  --err-text: #fca5a5;
-  --info-bg: rgba(99, 102, 241, 0.16);
-  --info-border: rgba(99, 102, 241, 0.45);
-  --info-text: #c7d2fe;
+  --danger-hover: #b91c1c;
+  --ok-bg: #ecfdf5;
+  --ok-border: #a7f3d0;
+  --ok-text: #065f46;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-text: #92400e;
+  --err-bg: #fef2f2;
+  --err-border: #fecaca;
+  --err-text: #991b1b;
+  --info-bg: #eef2ff;
+  --info-border: #c7d2fe;
+  --info-text: #3730a3;
 }
 
 * {
@@ -139,8 +139,9 @@ body {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--q-radius-md, 12px);
   padding: 1.5rem;
+  box-shadow: var(--q-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
 }
 
 .card h2 {
@@ -265,12 +266,14 @@ body {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--q-gradient-brand, var(--accent));
   color: #ffffff;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.3);
 }
 
 .btn-secondary {
@@ -662,8 +665,9 @@ code {
 .sidebar {
   width: 256px;
   flex-shrink: 0;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  background: var(--q-navy-900, #0b1120);
+  border-right: 1px solid var(--q-border-navy, #263253);
+  color: var(--q-text-on-navy, #f8fafc);
   display: flex;
   flex-direction: column;
   padding: 1.25rem 1rem;
@@ -681,11 +685,12 @@ code {
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  color: #ffffff;
 }
 
 .brand-subtitle {
   font-size: 0.78rem;
-  color: var(--text-muted);
+  color: var(--q-text-on-navy-muted, #94a3b8);
 }
 
 .sidebar-nav {
@@ -704,29 +709,30 @@ code {
   text-align: left;
   background: transparent;
   border: 1px solid transparent;
-  color: var(--text-muted);
+  color: var(--q-text-on-navy-muted, #94a3b8);
   padding: 0.6rem 0.8rem;
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .nav-item:hover {
-  background: var(--surface-alt);
-  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 
 .nav-item-active {
-  background: rgba(99, 102, 241, 0.16);
-  border-color: rgba(99, 102, 241, 0.45);
+  background: var(--q-gradient-brand, rgba(99, 102, 241, 0.2));
+  border-color: rgba(129, 140, 248, 0.35);
   color: #ffffff;
   font-weight: 600;
 }
 
 .sidebar-footer {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--q-border-navy, #263253);
   padding-top: 1rem;
   display: flex;
   flex-direction: column;
@@ -742,10 +748,21 @@ code {
 
 .sidebar-user-email {
   font-size: 0.82rem;
-  color: var(--text);
+  color: #e2e8f0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar .btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  border-color: var(--q-border-navy, #263253);
+}
+
+.sidebar .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #64748b;
 }
 
 .main-wrapper {
@@ -756,13 +773,17 @@ code {
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.75rem;
+  padding: 0.9rem 1.75rem;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
   flex-wrap: wrap;
 }
 
@@ -811,6 +832,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  box-shadow: var(--q-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
 }
 
 .kpi-value {

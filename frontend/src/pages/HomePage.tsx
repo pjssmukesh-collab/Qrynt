@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { AiAnalystPanel } from "../components/AiAnalystPanel";
-import { AuthPage } from "../components/AuthPage";
 import { DashboardOverviewPanel } from "../components/DashboardOverviewPanel";
 import { DatabaseConnectionPanel } from "../components/DatabaseConnectionPanel";
 import { DatasetsPanel } from "../components/DatasetsPanel";
@@ -39,6 +39,11 @@ const SECTION_TITLES: Record<NavSection, string> = {
 };
 
 export function HomePage() {
+  const navigate = useNavigate();
+  const { section } = useParams<{ section?: string }>();
+  const isValidSection = (value: string | undefined): value is NavSection =>
+    Boolean(value && value in SECTION_TITLES);
+
   const [state, setState] = useState<LoadState>("loading");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -46,9 +51,19 @@ export function HomePage() {
   const [user, setUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
 
-  const [activeSection, setActiveSection] = useState<NavSection>("dashboard");
+  const [activeSection, setActiveSection] = useState<NavSection>(() =>
+    isValidSection(section) ? section : "dashboard",
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    if (isValidSection(section)) {
+      setActiveSection(section);
+    } else if (!section) {
+      setActiveSection("dashboard");
+    }
+  }, [section]);
 
   const checkHealth = useCallback(async () => {
     setState("loading");
@@ -91,15 +106,15 @@ export function HomePage() {
     return unsubscribe;
   }, []);
 
-  const handleAuthenticated = (authenticatedUser: User) => {
-    setUser(authenticatedUser);
-    setActiveSection("dashboard");
-    setRefreshToken((prev) => prev + 1);
+  const handleSelectSection = (nextSection: NavSection) => {
+    setActiveSection(nextSection);
+    navigate(nextSection === "dashboard" ? "/app" : `/app/${nextSection}`);
   };
 
   const handleLogout = () => {
     logoutUser();
     setUser(null);
+    navigate("/login", { replace: true });
   };
 
   const handleImportComplete = (_result: UploadImportResponse) => {
@@ -126,63 +141,7 @@ export function HomePage() {
   }
 
   if (!user) {
-    return (
-      <main className="container">
-        <header className="hero">
-          <div className="hero-top">
-            <div>
-              <span className="badge">v1.0.0 &middot; Qrynt Analytics</span>
-              <h1>Qrynt</h1>
-              <p className="subtitle">
-                AI-powered data intelligence platform with secure role-based
-                access and PostgreSQL analytics.
-              </p>
-            </div>
-            <div className="health-strip" aria-live="polite">
-              <span
-                className={`pill ${
-                  state === "loading"
-                    ? "pill-warn"
-                    : isHealthy
-                      ? "pill-ok"
-                      : "pill-error"
-                }`}
-              >
-                API:{" "}
-                {state === "loading"
-                  ? "Checking"
-                  : isHealthy
-                    ? "Healthy"
-                    : "Down"}
-              </span>
-              <span
-                className={`pill ${
-                  state === "loading"
-                    ? "pill-warn"
-                    : isDbConnected
-                      ? "pill-ok"
-                      : "pill-error"
-                }`}
-              >
-                PostgreSQL:{" "}
-                {state === "loading"
-                  ? "Checking"
-                  : isDbConnected
-                    ? "Connected"
-                    : "Disconnected"}
-              </span>
-            </div>
-          </div>
-          {state === "error" && errorMessage && (
-            <div className="alert alert-error">
-              <strong>Backend unreachable:</strong> {errorMessage} (check{" "}
-              <code>{env.apiBaseUrl}</code>)
-            </div>
-          )}
-        </header>
-        <AuthPage onAuthenticated={handleAuthenticated} />
-      </main>
-    );
+    return <Navigate to="/login" replace />;
   }
 
   return (
@@ -191,7 +150,7 @@ export function HomePage() {
         user={user}
         activeSection={activeSection}
         mobileOpen={mobileNavOpen}
-        onSelectSection={setActiveSection}
+        onSelectSection={handleSelectSection}
         onCloseMobile={() => setMobileNavOpen(false)}
         onLogout={handleLogout}
       />
@@ -259,7 +218,7 @@ export function HomePage() {
             <DashboardOverviewPanel
               user={user}
               refreshToken={refreshToken}
-              onNavigate={setActiveSection}
+              onNavigate={handleSelectSection}
             />
           )}
 

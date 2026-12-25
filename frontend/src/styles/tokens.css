@@ -1,0 +1,62 @@
+/* Centralized Qrynt v1.0.0 Design System Tokens
+ * Inspired by modern light SaaS design with deep navy sections and indigo/violet accents.
+ */
+
+:root {
+  /* Typography */
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+
+  /* Light SaaS Surfaces */
+  --q-bg-light: #ffffff;
+  --q-bg-subtle: #f8fafc;
+  --q-bg-muted: #f1f5f9;
+  --q-border-light: #e2e8f0;
+  --q-border-strong: #cbd5e1;
+
+  /* Deep Navy Contrast Surfaces */
+  --q-navy-950: #070b14;
+  --q-navy-900: #0b1120;
+  --q-navy-800: #111a2e;
+  --q-navy-700: #1e293b;
+  --q-border-navy: #263253;
+
+  /* Text Hierarchy */
+  --q-text-primary: #0f172a;
+  --q-text-secondary: #475569;
+  --q-text-muted: #64748b;
+  --q-text-on-navy: #f8fafc;
+  --q-text-on-navy-muted: #94a3b8;
+
+  /* Indigo / Violet Brand Accents */
+  --q-indigo-600: #4f46e5;
+  --q-indigo-500: #6366f1;
+  --q-indigo-400: #818cf8;
+  --q-violet-600: #7c3aed;
+  --q-violet-500: #8b5cf6;
+  --q-cyan-500: #06b6d4;
+  --q-emerald-500: #10b981;
+
+  --q-gradient-brand: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  --q-gradient-navy: linear-gradient(180deg, #0b1120 0%, #111a2e 100%);
+
+  /* Radii & Shadows */
+  --q-radius-sm: 8px;
+  --q-radius-md: 12px;
+  --q-radius-lg: 16px;
+  --q-radius-xl: 22px;
+  --q-radius-pill: 9999px;
+
+  --q-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --q-shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.08),
+    0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  --q-shadow-lg: 0 20px 48px -12px rgba(15, 23, 42, 0.14),
+    0 4px 12px -2px rgba(79, 70, 229, 0.08);
+  --q-shadow-glow: 0 12px 32px -6px rgba(79, 70, 229, 0.32);
+
+  /* Layout & Transitions */
+  --q-container-max: 1200px;
+  --q-transition: 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
